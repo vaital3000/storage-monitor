@@ -40,6 +40,9 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+# Cargo can strip debug info implicitly when debug is off. Keep proc macros
+# loadable during a debug Tauri build on macOS 27 (see below).
+strip = false
 
 [profile.release]
 codegen-units = 1
