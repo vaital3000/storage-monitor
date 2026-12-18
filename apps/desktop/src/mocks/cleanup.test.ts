@@ -81,7 +81,7 @@ describe('the shared cleanup cases', () => {
     const held = new Map(sharedCases.items.map((entry) => [entry.id, caseItem(entry)]));
     expect(sharedCases.screen.length).toBeGreaterThan(0);
     for (const entry of sharedCases.screen) {
-      const answer = screen(entry.request, held);
+      const answer = screen(entry.request as CleanupRequest, held);
       expect('reason' in answer ? answer.reason : 'ok', entry.name).toBe(entry.expect);
     }
     expect(sharedCases.reversible.length).toBeGreaterThan(0);

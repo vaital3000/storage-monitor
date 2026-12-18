@@ -60,6 +60,10 @@ pub struct Screened<'a> {
 /// Public because it is disk-free: `cleanup-cases.json` calls it directly on both sides,
 /// the way the guard cases call `drop_nested`.
 pub fn screen<'a>(request: &Request, held: &Held<'a>) -> Result<Screened<'a>, BlockReason> {
+    // The dialog can narrow a batch, never waive a check on a runnable row.
+    if let Some(reason) = request.skip_reason {
+        return Err(reason);
+    }
     // 1. Not among the held results: rediscovered away, or never there.
     let (module, item) = held.get(&request.item).ok_or(BlockReason::Missing)?;
     // 2. The item is no longer what the screen showed: it does not offer the action, or
@@ -367,7 +371,8 @@ fn check_target(
     if inspected.kind != target.kind {
         return Err(BlockReason::KindChanged);
     }
-    if removes && inspected.path != target.path {
+    // Path equality hides separators and dots that are still present in argv.
+    if removes && inspected.path.as_os_str() != target.path.as_os_str() {
         return Err(BlockReason::Malformed);
     }
     Ok(inspected)
@@ -652,6 +657,7 @@ mod tests {
             item: format!("test:{name}"),
             action: "go".to_owned(),
             options: Vec::new(),
+            skip_reason: None,
         }
     }
 
@@ -930,6 +936,34 @@ mod tests {
         );
         assert_eq!(status(&preview, 0), blocked(BlockReason::Malformed));
         assert_eq!(status(&preview, 1), EntryStatus::Ready);
+    }
+
+    #[test]
+    fn a_removes_target_must_match_the_guarded_path_byte_for_byte() {
+        let sys = TestSystem::new();
+        let folder = dir(&sys, "cache");
+        // Path equality ignores a trailing separator and a trailing dot. The program
+        // receives the original bytes, so it must never be given either spelling.
+        for suffix in ["/", "/.", "//"] {
+            let spelled = format!("{}{suffix}", folder.display());
+            let module = Scripted::default().both(
+                item("run", Level::Safe, 1, None),
+                vec![run_step(
+                    "tool",
+                    &[&spelled],
+                    Effect::Removes(Target::new(&spelled, NodeKind::Dir)),
+                )],
+            );
+            let preview = preview_of(&sys, &module, &[request("run")], Mode::Trash);
+            assert_eq!(status(&preview, 0), blocked(BlockReason::Malformed));
+            let outcome = execute_of(&sys, &module, &[request("run")], Mode::Trash);
+            assert!(matches!(
+                outcome.entries[0].result,
+                EntryResult::Skipped {
+                    reason: BlockReason::Malformed
+                }
+            ));
+        }
     }
 
     #[test]

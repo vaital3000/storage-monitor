@@ -1,10 +1,8 @@
 //! The sandbox the demo module cleans, written on its first discovery (phase 2b design,
 //! section 9).
 //!
-//! Every write here is idempotent — the same names, the same bytes, the same times — and
-//! the marker goes last. A seeding that stopped halfway leaves no marker, so the next
-//! discovery seeds again and completes it; a finished one is never repeated, which is what
-//! keeps a cleaned item cleaned. Deleting the whole sandbox is how a user asks for it back.
+//! The marker goes last. An interrupted attempt can fill in missing samples on retry.
+//! A finished one is never repeated, which keeps a cleaned item cleaned.
 
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -12,6 +10,9 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use chrono::{DateTime, TimeDelta, Utc};
+use nix::errno::Errno;
+use nix::fcntl::{AtFlags, OFlag, openat};
+use nix::sys::stat::{Mode, SFlag, fstatat, mkdirat};
 
 /// Written last. A sandbox without it is one whose seeding did not finish.
 pub(crate) const SEEDED: &str = ".seeded";
@@ -78,43 +79,72 @@ const OBJECTS: [Object; 2] = [
     },
 ];
 
-/// Whether `sandbox` holds a finished seeding.
-pub(crate) fn is_seeded(sandbox: &Path) -> bool {
-    fs::symlink_metadata(sandbox.join(SEEDED)).is_ok()
+/// Open each component relative to its parent, even on a retry. A symlink in place
+/// of the sandbox or a sample folder must never redirect writes to another tree.
+fn directory(parent: &File, name: &str) -> io::Result<File> {
+    match mkdirat(parent, name, Mode::S_IRWXU) {
+        Ok(()) | Err(Errno::EEXIST) => {}
+        Err(err) => return Err(err.into()),
+    }
+    let flags = OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+    Ok(openat(parent, name, flags, Mode::empty())?.into())
+}
+
+/// Only reuse a regular, single-link sample of the expected length. A collision
+/// leaves the existing entry untouched and the sandbox unmarked.
+fn present(parent: &File, name: &str, bytes: u64) -> io::Result<bool> {
+    match fstatat(parent, name, AtFlags::AT_SYMLINK_NOFOLLOW) {
+        Err(Errno::ENOENT) => Ok(false),
+        Err(err) => Err(err.into()),
+        Ok(stat)
+            if SFlag::from_bits_truncate(stat.st_mode) & SFlag::S_IFMT == SFlag::S_IFREG
+                && stat.st_nlink == 1
+                && stat.st_size == bytes as i64 =>
+        {
+            Ok(true)
+        }
+        Ok(_) => Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            format!("unexpected demo entry {name}"),
+        )),
+    }
 }
 
 /// Writes the sandbox, dated from `now`: the clock of the port, so that a test decides how
 /// old everything is.
-pub(crate) fn seed(sandbox: &Path, now: DateTime<Utc>) -> io::Result<()> {
+pub(crate) fn ensure(data_dir: &Path, now: DateTime<Utc>) -> io::Result<()> {
+    fs::create_dir_all(data_dir)?;
+    let sandbox = directory(&File::open(data_dir)?, super::SANDBOX)?;
+    if present(&sandbox, SEEDED, 0)? {
+        return Ok(());
+    }
     let ago = |days: i64| SystemTime::from(now - TimeDelta::days(days));
-    fs::create_dir_all(sandbox)?;
     for folder in &FOLDERS {
-        let dir = sandbox.join(folder.name);
-        fs::create_dir_all(&dir)?;
+        let dir = directory(&sandbox, folder.name)?;
         let time = ago(folder.age_days);
         for (name, bytes) in folder.files {
-            write(&dir.join(name), *bytes, time)?;
+            write(&dir, name, *bytes, time)?;
         }
         if folder.keep {
-            write(&dir.join(KEEP_MARKER), 64, time)?;
+            write(&dir, KEEP_MARKER, 64, time)?;
         }
         // Last, because creating a file inside a folder moves the folder's own time.
-        File::open(&dir)?.set_modified(time)?;
+        dir.set_modified(time)?;
     }
     for object in &OBJECTS {
-        write(
-            &sandbox.join(object.name),
-            object.bytes,
-            ago(object.age_days),
-        )?;
+        write(&sandbox, object.name, object.bytes, ago(object.age_days))?;
     }
-    write(&sandbox.join(SEEDED), 0, SystemTime::from(now))
+    write(&sandbox, SEEDED, 0, SystemTime::from(now))
 }
 
 /// `bytes` of real data, dated `time`. Real, because a sparse file allocates nothing and
 /// would be worth nothing to clean.
-fn write(path: &Path, bytes: u64, time: SystemTime) -> io::Result<()> {
-    let mut file = File::create(path)?;
+fn write(parent: &File, name: &str, bytes: u64, time: SystemTime) -> io::Result<()> {
+    if present(parent, name, bytes)? {
+        return Ok(());
+    }
+    let flags = OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_CLOEXEC;
+    let mut file = File::from(openat(parent, name, flags, Mode::S_IRUSR | Mode::S_IWUSR)?);
     let chunk = vec![0u8; 64 * 1024];
     let mut left = bytes;
     while left > 0 {

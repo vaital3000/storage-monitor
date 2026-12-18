@@ -45,6 +45,11 @@
   ],
   "screen": [
     {
+      "name": "a row blocked at confirmation stays skipped even if it is now available",
+      "request": { "item": "test:safe", "action": "go", "options": [], "skipReason": "missing" },
+      "expect": "missing"
+    },
+    {
       "name": "a safe item with no options passes",
       "request": { "item": "test:safe", "action": "go", "options": [] },
       "expect": "ok"

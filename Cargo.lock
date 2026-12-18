@@ -3423,6 +3423,7 @@ name = "storage-monitor-module-demo"
 version = "0.4.0"
 dependencies = [
  "chrono",
+ "nix",
  "storage-monitor-core",
 ]
 

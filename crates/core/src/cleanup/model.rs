@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::action::{EntryResult, EntryStatus, Mode};
+use crate::action::{BlockReason, EntryResult, EntryStatus, Mode};
 use crate::scan::NodeKind;
 
 /// One item the user asked to clean, with the action and the options chosen for it.
@@ -25,6 +25,10 @@ pub struct Request {
     /// The ids of the options turned on.
     #[serde(default)]
     pub options: Vec<String>,
+    /// A row excluded from confirmation. Keep it in the report and log without
+    /// letting a subsequent change on disk turn it into a new deletion.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_reason: Option<BlockReason>,
 }
 
 /// One step as the dialog shows it.

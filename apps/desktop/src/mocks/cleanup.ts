@@ -60,6 +60,7 @@ export function screen(
   request: CleanupRequest,
   held: ReadonlyMap<string, Item>,
 ): { item: Item; action: ActionSpec } | { reason: BlockReason } {
+  if (request.skipReason !== undefined) return { reason: request.skipReason };
   // 1. Not among the held results.
   const item = held.get(request.item);
   if (item === undefined) {

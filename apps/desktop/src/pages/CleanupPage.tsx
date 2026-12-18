@@ -199,7 +199,13 @@ export default function CleanupPage() {
     )
       .then((unlisten) => {
         stop = unlisten;
-        return cleanupRun(asked.requests, mode);
+        // Only the ready rows in this mode were confirmed. A missing object could
+        // reappear while the dialog is open, including one removed irreversibly.
+        const requests = asked.requests.map((request, index) => {
+          const { status } = asked.questions[mode].rows[index];
+          return status.state === 'blocked' ? { ...request, skipReason: status.reason } : request;
+        });
+        return cleanupRun(requests, mode);
       })
       .then(
         (result) => {

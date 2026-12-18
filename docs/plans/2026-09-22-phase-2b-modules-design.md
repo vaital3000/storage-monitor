@@ -303,7 +303,12 @@ ever parses it back, and the process receives the argv.
 ## 8. The cleanup engine
 
 ```rust
-pub struct Request { pub item: String, pub action: String, pub options: Vec<String> }
+pub struct Request {
+    pub item: String,
+    pub action: String,
+    pub options: Vec<String>,
+    pub skip_reason: Option<BlockReason>,
+}
 
 pub fn preview(requests: &[Request], held: &Held, limits: &Limits, sys: &dyn System, mode: Mode)
     -> CleanupPreview;
@@ -318,6 +323,10 @@ pub fn execute(requests: &[Request], held: &Held, limits: &Limits, sys: &dyn Sys
 preview carries commands, and re-checking a command proves nothing about it. So there is
 no path from a preview to a process at all: the only steps that ever run are the ones a
 module planned in the same call.
+
+Only ready entries in the selected mode receive confirmation. The UI sends each blocked
+entry with its original reason in `skipReason` so it stays skipped and recorded even if
+it becomes available while the dialog is open. This field can only prevent execution.
 
 **The preview**, per request, in order; the first rule that applies decides:
 

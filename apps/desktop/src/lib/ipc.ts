@@ -388,6 +388,8 @@ export interface CleanupRequest {
   item: string;
   action: string;
   options: string[];
+  /** Rows blocked in the chosen mode are recorded but never run. */
+  skipReason?: BlockReason;
 }
 
 /** What a `run` step changes, as its module declared it. */

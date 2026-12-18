@@ -11,6 +11,7 @@ authors.workspace = true
 [dependencies]
 storage-monitor-core = { workspace = true }
 chrono = { workspace = true }
+nix = { workspace = true }
 
 [dev-dependencies]
 # `TestSystem`: a temporary tree, scripted tools and a clock the tests move.

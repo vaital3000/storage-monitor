@@ -334,6 +334,7 @@ mod tests {
             item: format!("demo:{item}"),
             action: action.to_owned(),
             options: Vec::new(),
+            skip_reason: None,
         }
     }
 

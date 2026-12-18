@@ -4,7 +4,7 @@ import { createQueryClient } from '../lib/queryClient';
 import { mockActivityTail } from '../mocks/actionLog';
 import { setMockCleanupFailure } from '../mocks/cleanup';
 import { installIpcMock, revealed } from '../mocks/ipc';
-import { DEMO_SANDBOX, setMockModuleFailure } from '../mocks/modules';
+import { DEMO_SANDBOX, heldItems, setMockModuleFailure } from '../mocks/modules';
 import { renderWithClient } from '../test/render';
 import CleanupPage from './CleanupPage';
 
@@ -126,6 +126,31 @@ describe('CleanupPage', () => {
       'old.object',
       'build-cache',
     ]);
+  });
+
+  it('never promotes a blocked command to ready after confirmation', async () => {
+    await open();
+    tick('build-cache');
+    tick('old.object');
+    const object = heldItems().get('demo:old.object');
+    if (!object) throw new Error('Expected the demo object');
+    const path = object.path;
+    object.path = '/Users/demo/missing.object';
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Clean…' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveAccessibleName('Clean 1 item?');
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
+    // The object is back, but the user only agreed to trash the folder.
+    object.path = path;
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Clean' }));
+    expect(await screen.findByTestId('result-summary')).toHaveTextContent(
+      'Moved 1 item to the Trash',
+    );
+    expect(heldItems().has('demo:old.object')).toBe(true);
+    expect(mockActivityTail(10).entries[0]).toMatchObject({
+      result: 'skipped',
+      detail: 'missing',
+    });
   });
 
   it('refuses a keep item until its force option is turned on in the detail panel', async () => {

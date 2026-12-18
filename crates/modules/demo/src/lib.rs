@@ -68,12 +68,7 @@ impl Module for Demo {
 
     fn discover(&self, ctx: &Context) -> Result<Vec<Item>, ModuleError> {
         let sandbox = ctx.data_dir.join(SANDBOX);
-        if !seed::is_seeded(&sandbox) {
-            seed::seed(&sandbox, ctx.sys.now()).map_err(|source| ModuleError::Io {
-                path: sandbox.clone(),
-                source,
-            })?;
-        }
+        seed::ensure(ctx.data_dir, ctx.sys.now()).map_err(io_at(&sandbox))?;
         // The spelling the guards resolve to, because the command that removes an object is
         // handed this path and resolves it itself: the engine refuses a `Removes` target
         // spelled any other way (ADR 0008).
@@ -379,6 +374,53 @@ mod tests {
     }
 
     #[test]
+    fn discovery_refuses_a_link_in_place_of_the_sandbox_or_a_sample_folder() {
+        for name in ["demo", "demo/logs"] {
+            let sys = TestSystem::new();
+            let data = data_dir(&sys);
+            let link = data.join(name);
+            let elsewhere = sys.root().join("elsewhere");
+            fs::create_dir_all(link.parent().unwrap()).unwrap();
+            fs::create_dir(&elsewhere).unwrap();
+            std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+            let result = Demo.discover(&Context {
+                sys: &sys,
+                home: sys.root(),
+                data_dir: &data,
+            });
+            assert!(fs::read_dir(&elsewhere).unwrap().next().is_none(), "{name}");
+            assert!(result.is_err(), "{name}");
+        }
+    }
+
+    #[test]
+    fn discovery_never_overwrites_an_existing_sample_or_its_link_target() {
+        for kind in ["file", "symlink", "hardlink"] {
+            let sys = TestSystem::new();
+            let data = data_dir(&sys);
+            let sandbox = data.join("demo");
+            fs::create_dir_all(&sandbox).unwrap();
+            let sample = sandbox.join("old.object");
+            let original = sys.root().join("original");
+            fs::write(&original, b"preserve").unwrap();
+            match kind {
+                "file" => fs::write(&sample, b"preserve").unwrap(),
+                "symlink" => std::os::unix::fs::symlink(&original, &sample).unwrap(),
+                _ => fs::hard_link(&original, &sample).unwrap(),
+            }
+            let result = Demo.discover(&Context {
+                sys: &sys,
+                home: sys.root(),
+                data_dir: &data,
+            });
+            assert!(fs::read(&sample).unwrap() == b"preserve", "{kind}");
+            assert_eq!(fs::read(original).unwrap(), b"preserve");
+            assert!(result.is_err(), "{kind}");
+            assert!(!sandbox.join(".seeded").exists());
+        }
+    }
+
+    #[test]
     fn deleting_the_sandbox_brings_it_back() {
         let sys = TestSystem::new();
         discover(&sys);
@@ -566,17 +608,20 @@ mod tests {
                 item: "demo:build-cache".to_owned(),
                 action: "delete".to_owned(),
                 options: Vec::new(),
+                skip_reason: None,
             },
             Request {
                 item: "demo:old.object".to_owned(),
                 action: "remove".to_owned(),
                 options: Vec::new(),
+                skip_reason: None,
             },
             // Kept: asked for without its force option.
             Request {
                 item: "demo:keepsake".to_owned(),
                 action: "delete".to_owned(),
                 options: Vec::new(),
+                skip_reason: None,
             },
         ];
         let held = Held::new([(&Demo as &dyn Module, items.as_slice())]);

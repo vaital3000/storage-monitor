@@ -5,6 +5,7 @@
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import {
+  BLOCK_REASONS,
   SCAN_DONE_EVENT,
   SCAN_PROGRESS_EVENT,
   type AppInfo,
@@ -150,10 +151,11 @@ function cleanupRequests(args: IpcArgs, cmd: string): CleanupRequest[] {
     Array.isArray(requests) &&
     requests.every((request: unknown) => {
       if (typeof request !== 'object' || request === null) return false;
-      const { item, action, options } = request as Record<string, unknown>;
+      const { item, action, options, skipReason } = request as Record<string, unknown>;
       return (
         typeof item === 'string' &&
         typeof action === 'string' &&
+        (skipReason == null || BLOCK_REASONS.some((reason) => reason === skipReason)) &&
         (options === undefined ||
           (Array.isArray(options) && options.every((option) => typeof option === 'string')))
       );
@@ -161,9 +163,12 @@ function cleanupRequests(args: IpcArgs, cmd: string): CleanupRequest[] {
   if (!valid) {
     commandError(`invalid args \`requests\` for command \`${cmd}\`: expected a list of requests`);
   }
-  return (requests as Array<{ item: string; action: string; options?: string[] }>).map(
-    ({ item, action, options }) => ({ item, action, options: options ?? [] }),
-  );
+  return (requests as CleanupRequest[]).map(({ item, action, options, skipReason }) => ({
+    item,
+    action,
+    options: options ?? [],
+    skipReason: skipReason ?? undefined,
+  }));
 }
 
 function modeArgument(args: IpcArgs, cmd: string): DeletionMode {

@@ -111,6 +111,24 @@ test('holds a permanent batch until the acknowledgement', async ({ page }) => {
   await expect(dialog(page).getByTestId('result-summary')).toHaveText('Deleted 1 item · 1.2 MB');
 });
 
+test('only cleans the confirmed folder and records the blocked Keep row', async ({ page }) => {
+  await cleanup(page);
+  await page.getByRole('button', { name: /Keep/ }).click();
+  await box(page, 'logs').check();
+  await box(page, 'keepsake').check();
+  await page.getByTestId('cleanup-bar').getByRole('button', { name: 'Clean…' }).click();
+  await expect(dialog(page)).toHaveAccessibleName('Clean 1 item?');
+  await expect(dialog(page).getByTestId('block-reason')).toContainText('Marked keep');
+  await dialog(page).getByTestId('confirm-delete').click();
+  await expect(dialog(page).getByTestId('result-summary')).toContainText('Moved 1 item');
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await expect(row(page, 'keepsake')).toBeVisible();
+  await expect(row(page, 'logs')).toHaveCount(0);
+  await open(page, 'Activity');
+  await expect(page.getByTestId('activity-source')).toHaveCount(2);
+  await expect(page.getByText('keepsake', { exact: true })).toBeVisible();
+});
+
 test('refuses the Keep row until its force option is on', async ({ page }) => {
   await cleanup(page);
   await page.getByRole('button', { name: /Keep/ }).click();
