@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/vaital3000/storage-monitor/compare/v0.4.0...v0.5.0) (2026-12-18)
+
+
+### Features
+
+* cleanup modules and the Cleanup screen (phase 2b) ([#21](https://github.com/vaital3000/storage-monitor/issues/21)) ([d9e156a](https://github.com/vaital3000/storage-monitor/commit/d9e156a7df8c0f64f0c59f6dc42c71e292dc55fc))
+
 ## [0.4.0](https://github.com/vaital3000/storage-monitor/compare/v0.3.0...v0.4.0) (2026-09-21)
 
 
