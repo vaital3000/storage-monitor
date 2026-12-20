@@ -52,9 +52,12 @@ the disk usage above it.
 
 **Reclaimable now** estimates what individual **Safe** actions can free.
 Open a module to inspect the reasons and see **Review** and **Keep** items.
-An unavailable module contributes no estimate. An informational Safe row,
-such as Docker build cache, can count towards a module's Safe total while
-requiring a separate prune command.
+An unavailable module contributes no estimate.
+
+**Docker build cache** appears separately with its Safe entry count and
+estimated size. Open that row to review the layers in Docker. **Prune build
+cache**, when available, removes all unused entries across the engine and
+requires its own confirmation.
 
 | Module                                         | What to check                                                          | Before confirming                                                                                                                                          |
 | ---------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -62,7 +65,7 @@ requiring a separate prune command.
 | [Docker](docs/modules/docker.md)               | Images, containers, volumes and build cache in the local context       | Docker operations are permanent. Prune commands affect the whole engine and have their own previews.                                                       |
 | [Xcode](docs/modules/xcode.md)                 | DerivedData, archives, caches, device support, simulators and runtimes | Close Xcode and Simulator first. Deleting a simulator permanently removes its apps and data.                                                               |
 
-**Clean everything safe…** opens a preview of eligible individual actions
+**Clean safe items…** opens a preview of eligible individual actions
 across checked modules. It skips Review, Keep, force options and bulk
 maintenance commands. To choose a smaller set, tick rows in **Cleanup**.
 Review the paths, commands and any blocked entries before confirming.

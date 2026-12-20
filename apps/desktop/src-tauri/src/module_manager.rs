@@ -16,7 +16,7 @@ use storage_monitor_core::system::System;
 
 use crate::preferences::Preferences;
 use crate::scan_manager::panic_text;
-use crate::views::{ModuleStatus, ModuleView};
+use crate::views::{ItemSummary, ModuleStatus, ModuleView};
 use storage_monitor_core::settings::Settings;
 
 pub const MODULES_STATE_EVENT: &str = "modules:state";
@@ -393,6 +393,18 @@ fn view(module: &dyn Module, slot: &Slot) -> ModuleView {
         });
     let descriptor = module.descriptor();
     let items = slot.items.as_deref().map(Vec::as_slice).unwrap_or_default();
+    let mut safe_without_action = std::collections::HashMap::<String, ItemSummary>::new();
+    if slot.status == Status::Ready {
+        for item in items.iter().filter(|item| {
+            item.verdict.level == Level::Safe
+                && item.actions.is_empty()
+                && item.kind != "maintenance"
+        }) {
+            let summary = safe_without_action.entry(item.kind.clone()).or_default();
+            summary.count += 1;
+            summary.bytes = summary.bytes.saturating_add(item.size.bytes);
+        }
+    }
     let (status, reason) = match &slot.status {
         Status::Idle => (ModuleStatus::Idle, None),
         Status::Discovering => (ModuleStatus::Discovering, None),
@@ -411,6 +423,7 @@ fn view(module: &dyn Module, slot: &Slot) -> ModuleView {
         total_bytes: items.iter().map(|item| item.size.bytes).sum(),
         reclaimable_count,
         reclaimable_bytes,
+        safe_without_action,
         safe_bytes: items
             .iter()
             .filter(|item| item.verdict.level == Level::Safe)
@@ -713,6 +726,41 @@ mod tests {
         next(&rx);
         assert_eq!(next(&rx).id, "second");
         assert_eq!(first.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn overview_reports_safe_cache_separately_even_when_the_table_is_capped() {
+        let sys = Arc::new(TestSystem::new());
+        let cache = |name, bytes, level| {
+            let mut row = item("docker", name, bytes, level);
+            row.kind = "cache".into();
+            row
+        };
+        let probe = Arc::new(Probe::new(
+            "docker",
+            vec![
+                cache("unused", 42, Level::Safe),
+                cache("shared", 0, Level::Safe),
+                cache("in-use", 99, Level::Keep),
+                cache("unknown", 101, Level::Review),
+            ],
+        ));
+        let manager = manager(&sys, std::slice::from_ref(&probe));
+        let (emitter, rx) = recorder();
+        manager.refresh(emitter.clone(), &[]);
+        next(&rx);
+        let ready = next(&rx);
+        assert_eq!(manager.items(1).0.len(), 1);
+        let summary = &ready.safe_without_action["cache"];
+        assert_eq!((summary.count, summary.bytes), (2, 42));
+        assert_eq!((ready.reclaimable_count, ready.reclaimable_bytes), (0, 0));
+        assert!(manager.safe_requests().is_empty());
+        probe.failing.store(true, Ordering::SeqCst);
+        manager.refresh(emitter, &[]);
+        assert!(next(&rx).safe_without_action.is_empty());
+        let failed = next(&rx);
+        assert_eq!(failed.safe_bytes, 42);
+        assert!(failed.safe_without_action.is_empty());
     }
 
     #[test]

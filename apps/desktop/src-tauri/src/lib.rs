@@ -94,6 +94,11 @@ fn configure<R: Runtime>(
         .invoke_handler(every_command!(tauri::generate_handler))
 }
 
+// Expand generate_context! just once. On macOS it embeds the app's Info.plist.
+fn app_context<R: Runtime>() -> tauri::Context<R> {
+    tauri::generate_context!()
+}
+
 pub fn run() {
     configure(
         tauri::Builder::default(),
@@ -106,7 +111,7 @@ pub fn run() {
             paths::data_dir(),
         ),
     )
-    .run(tauri::generate_context!())
+    .run(app_context())
     .expect("error while running tauri application");
 }
 
@@ -504,6 +509,24 @@ mod tests {
             listed,
             "every command in `every_command!` is called here, and nothing else is"
         );
+    }
+
+    // The title bar's drag regions invoke Tauri's window plugin. Use the
+    // packaged capabilities here, since mock_context has no application ACL.
+    #[test]
+    fn the_main_window_can_start_dragging_from_the_title_bar() {
+        let app = mock_builder()
+            .build(super::app_context())
+            .expect("the app builds with its real capabilities");
+        let webview =
+            tauri::WebviewWindowBuilder::new(&app, "main", WebviewUrl::App("index.html".into()))
+                .build()
+                .expect("the webview builds");
+        let ipc = Ipc {
+            webview: &webview,
+            called: RefCell::new(BTreeSet::new()),
+        };
+        ipc.ok("plugin:window|start_dragging", json!({}));
     }
 
     /// The policy in `tauri.conf.json`, held to the shape that makes it worth having.

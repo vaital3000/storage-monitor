@@ -392,6 +392,8 @@ export interface ModuleView {
   /** Individually actionable Safe entries from a successful discovery. */
   reclaimableCount: number;
   reclaimableBytes: number;
+  /** Safe inventory outside the individual batch, grouped by item kind. */
+  safeWithoutAction: Record<string, { count: number; bytes: number }>;
   /** RFC 3339: when the held items were found. */
   discoveredAt: string | null;
 }

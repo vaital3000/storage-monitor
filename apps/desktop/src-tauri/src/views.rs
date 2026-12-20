@@ -225,6 +225,13 @@ pub enum ModuleStatus {
     Failed,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemSummary {
+    pub count: usize,
+    pub bytes: u64,
+}
+
 /// A cleanup module as the Cleanup screen shows it: who it is, where it stands, and the
 /// totals of the items it holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -248,6 +255,8 @@ pub struct ModuleView {
     /// follow their default actions, excluding standalone maintenance.
     pub reclaimable_count: usize,
     pub reclaimable_bytes: u64,
+    /// Safe rows without individual actions, grouped by kind for separate display.
+    pub safe_without_action: HashMap<String, ItemSummary>,
     /// When the held items were found.
     pub discovered_at: Option<DateTime<Utc>>,
 }

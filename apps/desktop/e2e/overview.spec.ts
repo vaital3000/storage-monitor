@@ -10,7 +10,7 @@ async function scan(page: Page) {
   await expect(page.getByRole('progressbar', { name: 'Scanning' })).toBeVisible();
   await expect(button(page, 'Rescan')).toBeVisible();
   await expect(page.getByText('+6.2 GB', { exact: true })).toBeVisible();
-  await expect(button(page, 'Clean everything safe…')).toBeEnabled();
+  await expect(button(page, 'Clean safe items…')).toBeEnabled();
 }
 
 test('Overview compares scans and opens the current Explorer folder and module', async ({
@@ -22,6 +22,10 @@ test('Overview compares scans and opens the current Explorer folder and module',
   await expect(page.getByRole('meter', { name: 'Disk usage' })).toHaveAttribute(
     'aria-valuenow',
     '69',
+  );
+  await expect(button(page, 'Open Docker build cache')).toBeInViewport({ ratio: 1 });
+  expect(await page.locator('main').evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(
+    true,
   );
   await page.mouse.move(0, 0);
   await page.screenshot({ animations: 'disabled', path: test.info().outputPath('overview.png') });
@@ -44,7 +48,7 @@ test('bulk cleanup only offers individually actionable Safe rows and updates the
   page,
 }) => {
   await scan(page);
-  const clean = button(page, 'Clean everything safe…');
+  const clean = button(page, 'Clean safe items…');
   const size = await page.getByText('Scanned', { exact: true }).locator('..').textContent();
   await clean.click();
   const dialog = page.getByRole('dialog');
@@ -67,9 +71,33 @@ test('bulk cleanup only offers individually actionable Safe rows and updates the
   await expect(page.getByTestId('reclaimable')).toHaveText('0 B');
   await expect(button(page, 'Refresh modules')).toBeEnabled();
   await expect(clean).toBeDisabled();
+  await expect(button(page, 'Open Docker build cache')).toContainText('1.4 GB');
   await expect(page.getByText('Scanned', { exact: true }).locator('..')).not.toHaveText(size!);
   await button(page, 'Activity').click();
   await expect(page.getByText('Playground').first()).toBeVisible();
+});
+
+test('Safe Docker cache has its own permanent preview and disappears after prune', async ({
+  page,
+}) => {
+  await scan(page);
+  const cache = button(page, 'Open Docker build cache');
+  await expect(cache).toContainText('1.4 GB');
+  await cache.click();
+  await expect(page.getByRole('heading', { name: 'Docker', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await button(page, 'Prune build cache').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('builder prune --all --force');
+  await expect(dialog.getByTestId('confirm-delete')).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: /cannot be undone/ }).check();
+  await dialog.getByTestId('confirm-delete').click();
+  await expect(dialog.getByTestId('result-summary')).toContainText('Deleted 1 item');
+  await button(page, 'Close').click();
+  await button(page, 'Overview').click();
+  await expect(button(page, 'Open Docker cleanup')).toContainText('430.0 MB');
+  await expect(cache).toHaveCount(0);
+  await expect(page.getByTestId('reclaimable')).toHaveText('11.2 GB');
 });
 
 test('overview fits the minimum window and a changed scope has no stale comparison', async ({

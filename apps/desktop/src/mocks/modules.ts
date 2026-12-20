@@ -302,6 +302,16 @@ export function mockSafeCleanupRequests(): CleanupRequest[] {
 function viewOf(module: MockModule): ModuleView {
   const eligible = candidates(module);
   const items = module.items ?? [];
+  const safeWithoutAction: ModuleView['safeWithoutAction'] = {};
+  if (module.status === 'ready') {
+    for (const item of items) {
+      if (item.verdict.level !== 'safe' || item.actions.length || item.kind === 'maintenance')
+        continue;
+      const summary = (safeWithoutAction[item.kind] ??= { count: 0, bytes: 0 });
+      summary.count++;
+      summary.bytes += item.size.bytes;
+    }
+  }
   return {
     id: module.id,
     ...(module.id === WORKTREES
@@ -318,6 +328,7 @@ function viewOf(module: MockModule): ModuleView {
     itemCount: items.filter((item) => item.kind !== 'maintenance').length,
     totalBytes: items.reduce((sum, item) => sum + item.size.bytes, 0),
     reclaimableCount: eligible.length,
+    safeWithoutAction,
     reclaimableBytes: eligible.reduce((total, i) => total + i.actions[0].estimatedFree, 0),
     safeBytes: items
       .filter((item) => item.verdict.level === 'safe')
