@@ -28,13 +28,7 @@ fn home() -> Result<PathBuf, String> {
     paths::home_dir().ok_or_else(|| "cannot determine the home folder".to_owned())
 }
 
-/// The folder scanned when the UI does not pick one.
-#[tauri::command]
-pub fn default_root() -> Result<String, String> {
-    home().map(|home| home.to_string_lossy().into_owned())
-}
-
-/// Starts a scan of `root` (default: the home folder); progress arrives as events.
+/// Starts a scan of `root` (default: the saved folder); progress arrives as events.
 ///
 /// Generic over the runtime, as every command reached through a generic
 /// [`configure`](crate::configure) has to be: the handle is the event sink, and the mock
@@ -43,13 +37,28 @@ pub fn default_root() -> Result<String, String> {
 pub fn scan_start<R: Runtime>(
     app: AppHandle<R>,
     manager: State<'_, ScanManager>,
+    modules: State<'_, ModuleManager>,
     root: Option<String>,
 ) -> Result<ScanStatus, String> {
-    let root = match root {
-        Some(root) => PathBuf::from(root),
-        None => home()?,
-    };
-    manager.start(Arc::new(app), root)
+    let prefs = modules.preferences();
+    let home = modules.home().ok_or("cannot determine the home folder")?;
+    let settings = &prefs.settings;
+    let root = root
+        .map(PathBuf::from)
+        .unwrap_or_else(|| settings.root(home).to_owned());
+    if root != home
+        && (!settings.folders.contains(&root)
+            || !storage_monitor_core::action::Limits::available_folder(home, &root))
+    {
+        return Err("This folder is unavailable. Choose another folder in Settings.".into());
+    }
+    let mut options = storage_monitor_core::scan::ScanOptions::new(root);
+    options.filters = settings.filters(&options.root)?;
+    manager.start_configured(
+        Arc::new(app),
+        options,
+        Some((home.to_path_buf(), settings.folders.clone())),
+    )
 }
 
 #[tauri::command]
@@ -258,13 +267,6 @@ mod tests {
         }))
         .unwrap_err();
         assert!(err.contains("did not finish"), "{err}");
-    }
-
-    #[test]
-    fn default_root_is_the_home_folder() {
-        let root = default_root().unwrap();
-        assert_eq!(Some(PathBuf::from(&root)), paths::home_dir());
-        assert!(root.starts_with('/'), "{root}");
     }
 
     /// The command over the [`ActionLog`] the app manages. The batch is written through an

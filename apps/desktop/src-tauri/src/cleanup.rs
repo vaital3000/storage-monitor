@@ -34,13 +34,11 @@ impl<R: tauri::Runtime> ProgressEmitter for tauri::AppHandle<R> {
     }
 }
 
-/// The guards a module's deletions answer to: the home folder as the only root (phase 2b
-/// design, section 8). Without a home folder there is no honest root to build them from,
-/// and no batch runs.
+/// Only home and the user's saved folders are authorized for cleanup.
 fn limits(modules: &ModuleManager) -> Result<Limits, String> {
     modules
         .home()
-        .map(|home| Limits::for_home(home.to_path_buf()))
+        .map(|home| Limits::for_roots(home, &modules.settings().folders))
         .ok_or_else(|| "cannot determine the home folder".to_owned())
 }
 
@@ -74,10 +72,11 @@ pub fn run_cleanup(
     requests: Vec<Request>,
     mode: Mode,
 ) -> Result<CleanupResult, String> {
-    let limits = limits(modules)?;
     // Held for the whole batch: both kinds of batch patch the one tree, and a splice built
     // against a generation another batch moved is dropped.
     let _queued = batches.enter();
+    // A settings change can revoke a folder while this batch is queued.
+    let limits = limits(modules)?;
     let outcome = modules.with_held(|held| {
         cleanup::execute(
             &requests,

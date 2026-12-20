@@ -246,7 +246,7 @@ describe('ConfirmDeleteDialog', () => {
       denylisted: 'Inside a folder this app never deletes from',
       shielded: 'Not as a whole — open it and choose what inside',
       malformed: 'Not a path that names an entry',
-      isRoot: 'The scanned folder itself, or one above it',
+      isRoot: 'A saved folder or one of its parents',
       nested: 'Another entry contains it',
       missing: 'Nothing is there any more',
       unreadable: 'Cannot be read — it may need Full Disk Access',
@@ -995,7 +995,7 @@ describe('ConfirmDeleteDialog, over a cleanup batch', () => {
     expect(confirmButton()).toHaveAttribute('data-variant', 'primary');
   });
 
-  it('refuses a row marked keep and says how to lift it, and names the home folder', () => {
+  it('refuses a row marked keep and says how to lift it, and names the allowed folders', () => {
     const outside: CleanupEntry = {
       ...object,
       item: 'demo:elsewhere',
@@ -1007,7 +1007,7 @@ describe('ConfirmDeleteDialog, over a cleanup batch', () => {
       'Marked keep — turn on its force option to clean it anyway',
     );
     expect(within(itemFor('elsewhere')).getByTestId('block-reason')).toHaveTextContent(
-      'Outside the home folder',
+      'Outside the allowed folders',
     );
     expect(screen.getByTestId('delete-total')).toHaveTextContent('1 item · 2.0 MB · 2 blocked');
   });

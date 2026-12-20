@@ -14,8 +14,10 @@ use storage_monitor_core::cleanup::Held;
 use storage_monitor_core::module::{Availability, Context, Item, Level, Module};
 use storage_monitor_core::system::System;
 
+use crate::preferences::Preferences;
 use crate::scan_manager::panic_text;
 use crate::views::{ModuleStatus, ModuleView};
+use storage_monitor_core::settings::Settings;
 
 pub const MODULES_STATE_EVENT: &str = "modules:state";
 
@@ -51,6 +53,7 @@ struct Shared {
     data_dir: PathBuf,
     /// One per module of `registry`, in the same order.
     slots: Mutex<Vec<Slot>>,
+    preferences: Mutex<Preferences>,
 }
 
 #[derive(Default)]
@@ -90,6 +93,7 @@ impl ModuleManager {
         home: Option<PathBuf>,
         data_dir: PathBuf,
     ) -> Self {
+        let preferences = Preferences::load(&data_dir);
         let slots = registry.iter().map(|_| Slot::default()).collect();
         Self {
             inner: Arc::new(Shared {
@@ -98,6 +102,7 @@ impl ModuleManager {
                 home,
                 data_dir,
                 slots: Mutex::new(slots),
+                preferences: Mutex::new(preferences),
             }),
         }
     }
@@ -107,6 +112,26 @@ impl ModuleManager {
             .slots
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn preferences(&self) -> MutexGuard<'_, Preferences> {
+        self.inner
+            .preferences
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.preferences().settings.clone()
+    }
+
+    pub fn invalidate(&self) {
+        for slot in self.lock().iter_mut() {
+            *slot = Slot {
+                generation: slot.generation + 1,
+                ..Default::default()
+            };
+        }
     }
 
     /// The port every module and every batch of this manager goes through.
@@ -195,7 +220,9 @@ impl ModuleManager {
         let found = match &self.inner.home {
             None => Found::Failed("cannot determine the home folder".to_owned()),
             Some(home) => {
+                let settings = self.settings();
                 let ctx = Context {
+                    settings: &settings,
                     sys: &*self.inner.sys,
                     home,
                     data_dir: &self.inner.data_dir,

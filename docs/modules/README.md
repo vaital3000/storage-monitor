@@ -41,6 +41,11 @@ for ever leaves its row saying "Discovering…" for ever, so keep discovery boun
 `ctx.sys.locate("tool")`, and answer `Unavailable { reason }` with a sentence a user can
 act on: "`docker` is not installed", "the Docker daemon is not running".
 
+Read `ctx.settings` for the saved folders and thresholds. Home is implicit.
+A discovery uses a single set of preferences. The desktop invalidates old results
+when a relevant preference changes. The demo uses `ctx.settings.demo_stale_days`
+for folders and objects, with an explicit Keep marker taking priority.
+
 **`discover`** reads, and only reads:
 
 - the filesystem with `std::fs`, under the paths of the context (`ctx.home`,
@@ -100,9 +105,9 @@ pub enum Effect { Housekeeping, Destroys, Removes(Target) }
 
 The rules the core holds you to:
 
-- **Every path a step deletes passes `Limits::check`.** Only the home folder is an allowed
-  root until Settings adds roots in phase 2c; the denylist and the shield of ADR 0007
-  apply. A module cannot reach a path the guards refuse, because the only thing it can do
+- **Every path a step deletes passes `Limits::check`.** Home and the folders the user
+  saved in Settings are the allowed roots. The denylist and the shield of ADR 0007
+  still apply. The roots themselves and their ancestors are protected. A module cannot reach a path the guards refuse, because the only thing it can do
   with a path is hand it back.
 - **A `Removes` target must be spelled the way the guards resolve it** — its parent
   canonicalized. The port deletes the resolved form of a `Delete`, whatever you wrote; a

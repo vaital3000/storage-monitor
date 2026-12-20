@@ -4,6 +4,7 @@ mod actions;
 mod cleanup;
 mod commands;
 pub mod module_manager;
+mod preferences;
 pub mod scan_manager;
 pub mod views;
 
@@ -34,7 +35,10 @@ macro_rules! every_command {
     ($($expand:tt)*) => {
         $($expand)*![
             get_app_info,
-            commands::default_root,
+            preferences::default_root,
+            preferences::settings_get,
+            preferences::settings_save,
+            preferences::pick_folder,
             commands::scan_start,
             commands::scan_status,
             commands::scan_cancel,
@@ -283,8 +287,23 @@ mod tests {
             ipc.ok("default_root", json!({}))
                 .as_str()
                 .map(PathBuf::from),
-            paths::home_dir()
+            Some(dir.path().to_path_buf())
         );
+        assert_eq!(ipc.ok("pick_folder", json!({})), json!(null));
+        let saved = ipc.ok("settings_get", json!({}));
+        assert_eq!(saved["settings"]["deletionMode"], "trash");
+        let mut settings = saved["settings"].clone();
+        settings["exclusions"] = json!(["*.tmp"]);
+        settings["deletionMode"] = json!("permanent");
+        ipc.ok("settings_save", json!({"settings": settings}));
+        assert_eq!(ipc.ok("settings_get", json!({}))["settings"], settings);
+        assert_eq!(
+            storage_monitor_core::settings::Settings::load(&dir.path().join("data"))
+                .unwrap()
+                .exclusions,
+            ["*.tmp"]
+        );
+        std::fs::write(dir.path().join("hidden.tmp"), "test").unwrap();
 
         // Before any scan: the manager is idle and has no tree to answer from.
         assert_eq!(ipc.ok("scan_status", json!({}))["state"], json!("idle"));
@@ -366,7 +385,11 @@ mod tests {
             });
         }
 
-        let started = ipc.ok("scan_start", json!({ "root": dir.path() }));
+        assert!(
+            ipc.err("scan_start", json!({"root": dir.path().join("unselected")}))
+                .contains("unavailable")
+        );
+        let started = ipc.ok("scan_start", json!({}));
         assert_eq!(started["root"], json!(dir.path()), "{started}");
         assert_eq!(started["state"], json!("running"), "{started}");
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -386,6 +409,20 @@ mod tests {
             done["files"].as_u64().is_some_and(|files| files > 0),
             "the walk reached the manager: {done}"
         );
+
+        let tree = ipc.ok("tree_node", json!({}));
+        let rows = tree["children"].as_array().unwrap();
+        assert!(!rows.is_empty());
+        assert!(!rows.iter().any(|row| row["name"] == "hidden.tmp"));
+        settings["exclusions"] = json!(["../bad"]);
+        assert!(
+            ipc.err("settings_save", json!({"settings": settings}))
+                .contains("relative")
+        );
+        assert_eq!(ipc.ok("scan_status", json!({}))["state"], "done");
+        settings["exclusions"] = json!([]);
+        ipc.ok("settings_save", json!({"settings": settings}));
+        assert_eq!(ipc.ok("scan_status", json!({}))["state"], "idle");
 
         // And the window was told. `run` emits `scan:done` while it holds the manager's
         // lock, and the poll above needed that lock to see `done` at all, so the emit has

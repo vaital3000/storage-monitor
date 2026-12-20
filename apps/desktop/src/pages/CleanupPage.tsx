@@ -5,6 +5,7 @@ import ConfirmDeleteDialog, { type BatchStatus } from '../components/ConfirmDele
 import ItemDetail from '../components/ItemDetail';
 import ItemTable from '../components/ItemTable';
 import ModuleStrip from '../components/ModuleStrip';
+import { useSettings } from '../hooks/useSettings';
 import { useModules } from '../hooks/useModules';
 import { questionsFromCleanup, reportFromCleanup, type BatchQuestions } from '../lib/batchQuestion';
 import { countLabel, formatBytes } from '../lib/format';
@@ -116,6 +117,7 @@ function CleanupBar({
  * dialog of the app (phase 2b design, section 11).
  */
 export default function CleanupPage() {
+  const settings = useSettings();
   const client = useQueryClient();
   const { modules, items, refresh } = useModules();
   const [levels, setLevels] = useState<ReadonlySet<VerdictLevel>>(DEFAULT_LEVELS);
@@ -356,6 +358,8 @@ export default function CleanupPage() {
 
       {pending !== null && (
         <ConfirmDeleteDialog
+          hasExclusions={Boolean(settings.data?.settings.exclusions.length)}
+          initialMode={settings.data?.settings.deletionMode}
           questions={pending.questions}
           status={pending.status}
           onConfirm={runCleanup}

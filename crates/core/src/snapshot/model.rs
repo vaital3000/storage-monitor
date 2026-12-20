@@ -125,6 +125,7 @@ mod tests {
         )
         .flatten();
         ScanResult {
+            filters: Default::default(),
             root: "/home".into(),
             started_at: chrono::Utc::now(),
             duration_ms: 1,
@@ -166,6 +167,7 @@ mod tests {
         )
         .flatten();
         let result = ScanResult {
+            filters: Default::default(),
             root: "/r".into(),
             started_at: chrono::Utc::now(),
             duration_ms: 1,

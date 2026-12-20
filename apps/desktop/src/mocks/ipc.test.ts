@@ -3,6 +3,9 @@ import {
   actionPreview,
   actionRun,
   activityLog,
+  DEFAULT_SETTINGS,
+  pickFolder,
+  settingsSave,
   defaultRoot,
   diskUsage,
   getAppInfo,
@@ -119,10 +122,14 @@ describe('a simulated scan', () => {
 
   it('echoes a custom root and refuses a second scan while running', async () => {
     const { done } = await subscribe();
-    expect((await scanStart('/Volumes/Data')).root).toBe('/Volumes/Data');
+    await expect(scanStart('/Volumes/Data')).rejects.toMatch(/unavailable/);
+    const folder = await pickFolder();
+    if (!folder) throw new Error('expected a picked folder');
+    await settingsSave({ ...DEFAULT_SETTINGS, folders: [folder] });
+    expect((await scanStart(folder)).root).toBe(folder);
     await expect(scanStart()).rejects.toBe('a scan is already running');
     await expect(treeNode()).rejects.toBe('no scan result');
-    expect((await done).root).toBe('/Volumes/Data');
+    expect((await done).root).toBe(folder);
   });
 
   it('can be cancelled: the ticks stop and scan:done reports cancelled', async () => {

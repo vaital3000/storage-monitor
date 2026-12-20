@@ -484,12 +484,46 @@ export function getAppInfo(): Promise<AppInfo> {
   return invoke<AppInfo>('get_app_info');
 }
 
+export interface Settings {
+  folders: string[];
+  defaultRoot: string | null;
+  exclusions: string[];
+  deletionMode: DeletionMode;
+  demoStaleDays: number;
+}
+
+export interface SettingsView {
+  home: string;
+  settings: Settings;
+  warning: string | null;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  folders: [],
+  defaultRoot: null,
+  exclusions: [],
+  deletionMode: 'trash',
+  demoStaleDays: 30,
+};
+
+export function settingsGet(): Promise<SettingsView> {
+  return invoke<SettingsView>('settings_get');
+}
+
+export function settingsSave(settings: Settings): Promise<void> {
+  return invoke<void>('settings_save', { settings });
+}
+
+export function pickFolder(): Promise<string | null> {
+  return invoke<string | null>('pick_folder');
+}
+
 /** The folder scanned when the UI does not pick one. */
 export function defaultRoot(): Promise<string> {
   return invoke<string>('default_root');
 }
 
-/** Starts a scan of `root` (default: the home folder); progress arrives as events. */
+/** Starts a scan of `root` (default: the saved folder); progress arrives as events. */
 export function scanStart(root?: string): Promise<ScanStatus> {
   return invoke<ScanStatus>('scan_start', { root });
 }

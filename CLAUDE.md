@@ -24,6 +24,7 @@ crates/core/              Rust library: all logic lives here (scanner, snapshots
                           action's guards; model.rs is the wire, engine.rs the rules
   src/system/             the System port: every deletion, running a program, the clock
                           (real.rs, process.rs, test.rs)
+  src/settings.rs         preferences, validation and compiled scan exclusions (ADR 0009)
   src/disk.rs             volume usage through statvfs
   src/paths.rs            data dir (STORAGE_MONITOR_DATA_DIR), snapshots dir, actions log, home dir
 crates/modules/           Cleanup modules; clippy.toml refuses the std calls that delete or spawn
@@ -40,6 +41,7 @@ apps/desktop/src-tauri/   Tauri commands and app state, thin wrapper over core
   src/cleanup.rs          a cleanup batch end to end: re-plan, execute with cleanup:progress,
                           record, forget, patch the tree, rediscover
   src/views.rs            camelCase payloads that cross IPC (ScanStatus, NodeView)
+  src/preferences.rs      native folder picker, settings_get and settings_save
   src/commands.rs         Tauri commands over the manager and core
 apps/desktop/src/         React UI. Backend calls only through src/lib/ipc.ts
   lib/                    ipc.ts (typed commands and events), format.ts, nodeErrors.ts,
@@ -48,8 +50,8 @@ apps/desktop/src/         React UI. Backend calls only through src/lib/ipc.ts
                           selection.ts, facts.ts, items.ts, commandLine.ts (Cleanup's helpers)
   hooks/                  useScan: the scan state machine fed by scan:progress and scan:done;
                           useModules: the modules and their items, kept by modules:state
-  pages/                  ExplorerPage, CleanupPage, ActivityPage and the placeholder of the
-                          later phases
+                          useSettings: saved scan folders, filters, deletion and module preferences
+  pages/                  ExplorerPage, CleanupPage, ActivityPage, SettingsPage and PlaceholderPage
   components/             app shell, NodeTable, Treemap (ECharts), Breadcrumbs, ScanProgress,
                           ItemTable, ItemDetail, ModuleStrip, VerdictBadge,
                           ConfirmDeleteDialog (the one door to a deletion, for both screens)
@@ -91,18 +93,24 @@ Rust ignores `rust-toolchain.toml`), run `just clippy-ci` (Docker) before pushin
 CLI: `cargo run -q -p storage-monitor-cli -- scan [ROOT] --json [--save]`
 (defaults: the home folder, `--depth 2`, `--top 20`, `--threshold` 10 MiB);
 `... -- modules list [--json]` and `... -- modules run <id> [--json]` (the demo module in
-a debug build; a release build of phase 2b ships none).
+a debug build; a release build ships none).
 Rust tests for a single crate: `cargo test -p storage-monitor-core`.
 One vitest file: `pnpm --filter @storage-monitor/desktop test src/App.test.tsx`.
 
 ## Data
 
+`settings.json` lives in the same data directory. Only `pick_folder` authorizes
+adding a new root. `settings_save` writes atomically, rejects scan scope changes
+during a scan, clears stale trees and invalidates affected discovery results.
+`Context::settings` supplies each module with the preferences for its discovery.
+See `docs/adr/0009-settings-and-scan-scope.md`.
+
 Snapshots live in `~/Library/Application Support/storage-monitor/snapshots/`;
 `STORAGE_MONITOR_DATA_DIR` overrides the data dir (tests set it). A completed scan
 writes `<stamp>.snap` (postcard + lz4 payload) and `<stamp>.json` (sidecar for
 listing): every directory plus files of 10 MiB or more, keyed by absolute path.
-The last 10 snapshots are kept across all roots; `SnapshotStore::latest_for(root)`
-pairs a scan with the previous snapshot of the same root for the deltas. The
+The last 10 snapshots are kept across all roots. `SnapshotStore::latest_matching`
+pairs scans by root and exclusion patterns. The
 desktop app saves a snapshot after every completed scan, the CLI on `scan --save`;
 both use the same store. Cancelled scans are not persisted. Format details:
 `docs/adr/0004-snapshot-format.md`.
@@ -142,7 +150,7 @@ exact bytes and every old line reads.
   `TestSystem::replay`); tests must pass on Linux. How to write one:
   `docs/modules/README.md`.
 - UI changes: add or update a Playwright test and attach the `explorer.png`
-  (and `home.png`, and `cleanup.png` for the Cleanup screen) screenshots that
+  (and `home.png`, and `cleanup.png` for Cleanup or `settings.png` for Settings) screenshots that
   `just e2e` writes under `apps/desktop/test-results/` to the PR.
 
 ## Definition of Done
@@ -199,8 +207,8 @@ exact bytes and every old line reads.
 - Modules describe, the core acts (ADR 0008): a module finds and judges items and plans
   steps — `Delete` a path, or `Run` a tool whose effect it declares — and never deletes or
   spawns anything itself; `crates/modules/clippy.toml` refuses the std calls that would.
-  Every path a step deletes passes `Limits::check` (the home folder is the only allowed
-  root until phase 2c), a `Removes` target must be spelled the way the guards resolve it,
+  Every path a step deletes passes `Limits::check` (home and saved folders are allowed
+  roots, subject to the denylist and shield), a `Removes` target must be spelled the way the guards resolve it,
   `plan` takes no `System`, and a Keep item is refused unless a `force` option is on.
   `cleanup_run` takes the requests and plans again, never a preview: a preview carries
   commands.
@@ -247,7 +255,7 @@ exact bytes and every old line reads.
   `the_suite_runs_outside_utc` in `src/lib/format.test.ts` fails if the pin goes.
 - Playwright serves the mock on port 1430 and writes `explorer.png`,
   `explorer-dark.png`, `explorer-selection.png`, `cleanup.png`, `cleanup-dialog.png`,
-  `activity.png` and `home.png` under `apps/desktop/test-results/`, which it wipes on
+  `settings.png`, `activity.png` and `home.png` under `apps/desktop/test-results/`, which it wipes on
   every run.
 - That server is the mock one, sealed (`STORAGE_MONITOR_E2E=1`, set by
   `playwright.config.ts`): it serves the window's Content Security Policy read

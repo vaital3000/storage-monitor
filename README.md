@@ -11,13 +11,13 @@ free right now, and why", with a preview and a confirmation before anything is
 touched. Deletion goes to the Trash by default.
 
 > Status: pre-alpha. The scanner, snapshots with growth deltas, the Explorer and
-> deletion from it are done, and so is the framework the cleanup modules plug
-> into; the first real module, git worktrees, is next. See the
+> deletion from it are done. Settings and the cleanup framework are in place.
+> The first real module, Git worktrees, is next. See the
 > [roadmap](docs/plans/2026-09-17-storage-monitor-design.md#14-roadmap).
 
 ## What it does today
 
-- Scans the home folder in parallel: about 20 s for 4 million files on an
+- Scans the selected folder (home by default) in parallel: about 20 s for 4 million files on an
   Apple Silicon Mac. Sizes are allocated bytes, hard links are counted once,
   symlinks are never followed and the scan stays on one volume.
 - Explorer screen: a treemap and a sortable table with size, share of the
@@ -41,7 +41,21 @@ touched. Deletion goes to the Trash by default.
   another full scan.
 - Activity screen: what the app deleted, newest first — when, path, mode, result
   and size — from an append-only record that nothing prunes.
-- A snapshot per scan, so the next scan shows what grew.
+- Settings lets you add folders with the macOS picker and select one for
+  Explorer. Changing folders or exclusions clears the current tree. The next
+  scan compares growth with a snapshot of the same folder and exclusions.
+- Enter one exclusion per line. A name like `node_modules` or `*.tmp` matches
+  at any depth. A path like `Projects/**/build` starts at the selected folder.
+  Exclusions hide scan results only. Removing a folder still removes its entire
+  contents, including excluded files.
+- Home and saved folders define where Cleanup can act. Their ancestors and the
+  folders themselves are protected. The default deletion mode sets the first
+  action in Explorer and the initial selection in Cleanup. Permanent deletion
+  always requires explicit acknowledgement.
+- Settings are stored in `settings.json` inside the app data directory.
+  The demo module in debug builds uses a configurable inactivity threshold
+  (30 days by default). CLI module discovery reads the same threshold.
+  CLI scans continue to use their command-line options.
 - Cleanup screen: what the cleanup modules found, with a verdict and its
   reasons for every item, filters by verdict and module, a detail panel with the
   facts, and batches through the same dialog — which lists the exact paths and

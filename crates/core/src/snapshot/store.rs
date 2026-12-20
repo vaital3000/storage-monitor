@@ -17,6 +17,8 @@ pub struct SnapshotMeta {
     pub format: u32,
     pub taken_at: DateTime<Utc>,
     pub root: PathBuf,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclusions: Vec<String>,
     pub total_bytes: u64,
     pub file_count: u64,
 }
@@ -49,6 +51,14 @@ impl SnapshotStore {
     }
 
     pub fn save(&self, snapshot: &Snapshot) -> Result<PathBuf, StoreError> {
+        self.save_filtered(snapshot, &[])
+    }
+
+    pub fn save_filtered(
+        &self,
+        snapshot: &Snapshot,
+        exclusions: &[String],
+    ) -> Result<PathBuf, StoreError> {
         fs::create_dir_all(&self.dir)?;
         let stamp = snapshot.taken_at.format("%Y%m%dT%H%M%S%.3fZ").to_string();
         let path = self.dir.join(format!("{stamp}.snap"));
@@ -58,6 +68,7 @@ impl SnapshotStore {
             format: snapshot.format,
             taken_at: snapshot.taken_at,
             root: snapshot.root.clone(),
+            exclusions: exclusions.to_vec(),
             total_bytes: snapshot.total_bytes,
             file_count: snapshot.file_count,
         };
@@ -117,7 +128,20 @@ impl SnapshotStore {
 
     /// The newest snapshot taken of `root` (compared as written, without canonicalization).
     pub fn latest_for(&self, root: &Path) -> Result<Option<Snapshot>, StoreError> {
-        match self.list()?.into_iter().find(|meta| meta.root == root) {
+        self.latest_matching(root, &[])
+    }
+
+    /// Changing what the scanner counts must not appear as growth.
+    pub fn latest_matching(
+        &self,
+        root: &Path,
+        exclusions: &[String],
+    ) -> Result<Option<Snapshot>, StoreError> {
+        match self
+            .list()?
+            .into_iter()
+            .find(|meta| meta.root == root && meta.exclusions == exclusions)
+        {
             Some(meta) => Ok(Some(self.load(&meta.path)?)),
             None => Ok(None),
         }
@@ -312,6 +336,32 @@ mod tests {
         assert!(store.list().unwrap().is_empty());
         assert!(store.latest().unwrap().is_none());
         assert!(store.latest_for(Path::new("/home")).unwrap().is_none());
+    }
+
+    #[test]
+    fn growth_compares_only_scans_with_the_same_filters() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SnapshotStore::new(dir.path().into());
+        let root = Path::new("/home");
+        let now = chrono::Utc::now();
+        let patterns = vec!["*.tmp".to_owned()];
+        store.save(&snapshot_of("/home", now, 10)).unwrap();
+        assert!(store.latest_matching(root, &patterns).unwrap().is_none());
+        store
+            .save_filtered(
+                &snapshot_of("/home", now + chrono::Duration::minutes(1), 8),
+                &patterns,
+            )
+            .unwrap();
+        assert_eq!(store.latest_for(root).unwrap().unwrap().total_bytes, 10);
+        assert_eq!(
+            store
+                .latest_matching(root, &patterns)
+                .unwrap()
+                .unwrap()
+                .total_bytes,
+            8
+        );
     }
 
     #[test]

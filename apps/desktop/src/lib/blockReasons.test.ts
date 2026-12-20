@@ -18,7 +18,7 @@ describe('describeBlock', () => {
       denylisted: 'Inside a folder this app never deletes from',
       shielded: 'Not as a whole — open it and choose what inside',
       malformed: 'Not a path that names an entry',
-      isRoot: 'The scanned folder itself, or one above it',
+      isRoot: 'A saved folder or one of its parents',
       nested: 'Another entry contains it',
       missing: 'Nothing is there any more',
       unreadable: 'Cannot be read — it may need Full Disk Access',
@@ -34,9 +34,9 @@ describe('describeBlock', () => {
     }
   });
 
-  it('names the home folder for a batch of Cleanup, and only the two reasons that name a root', () => {
-    expect(describeBlock('outsideRoots', 'home')).toBe('Outside the home folder');
-    expect(describeBlock('isRoot', 'home')).toBe('The home folder itself, or one above it');
+  it('names the allowed folders for a batch of Cleanup, and only the two reasons that name a root', () => {
+    expect(describeBlock('outsideRoots', 'home')).toBe('Outside the allowed folders');
+    expect(describeBlock('isRoot', 'home')).toBe('A saved folder or one of its parents');
     // The Explorer's words stay the Explorer's, and the default.
     expect(describeBlock('outsideRoots')).toBe('Outside the folder that was scanned');
     expect(describeBlock('outsideRoots', 'scan')).toBe('Outside the folder that was scanned');

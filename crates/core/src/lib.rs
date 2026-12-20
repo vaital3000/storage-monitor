@@ -17,6 +17,7 @@ pub mod disk;
 pub mod module;
 pub mod paths;
 pub mod scan;
+pub mod settings;
 pub mod snapshot;
 pub mod system;
 

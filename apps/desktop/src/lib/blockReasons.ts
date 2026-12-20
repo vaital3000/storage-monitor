@@ -23,7 +23,7 @@ const BLOCK_REASON_LABELS: Record<BlockReason, string> = {
   denylisted: 'Inside a folder this app never deletes from',
   shielded: 'Not as a whole — open it and choose what inside',
   malformed: 'Not a path that names an entry',
-  isRoot: 'The scanned folder itself, or one above it',
+  isRoot: 'A saved folder or one of its parents',
   nested: 'Another entry contains it',
   missing: 'Nothing is there any more',
   unreadable: 'Cannot be read — it may need Full Disk Access',
@@ -33,16 +33,14 @@ const BLOCK_REASON_LABELS: Record<BlockReason, string> = {
 
 /**
  * Where a batch's guards were built from, which two of the reasons name: the scanned folder
- * for a batch of the Explorer, and the home folder for a batch of Cleanup, whose modules may
- * delete anywhere in it (phase 2b design, section 8). Settings replaces the one root with a
- * list in phase 2c, and these words with it.
+ * for Explorer, and home plus saved folders for Cleanup.
  */
 export type GuardScope = 'scan' | 'home';
 
 /** The two reasons that name the root, as a batch of Cleanup says them. */
 const HOME_LABELS: Partial<Record<BlockReason, string>> = {
-  outsideRoots: 'Outside the home folder',
-  isRoot: 'The home folder itself, or one above it',
+  outsideRoots: 'Outside the allowed folders',
+  isRoot: 'A saved folder or one of its parents',
 };
 
 /**

@@ -33,3 +33,7 @@ tempfile = { workspace = true }
 storage-monitor-core = { workspace = true, features = ["testing"] }
 # The demo module, driven end to end through the cleanup commands over a `TestSystem`.
 storage-monitor-module-demo = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSOpenPanel", "NSSavePanel", "NSPanel", "NSWindow", "NSResponder", "NSApplication"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSURL", "NSString"] }

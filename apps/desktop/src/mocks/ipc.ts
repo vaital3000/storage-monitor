@@ -13,16 +13,25 @@ import {
   type CleanupRequest,
   type DeletionMode,
   type ScanStatus,
+  type Settings,
+  DEFAULT_SETTINGS,
 } from '../lib/ipc';
 import {
   FIXTURE_ROOT,
   fixtureDisk,
+  scanFixture,
   fixtureGrowers,
   fixtureNodeView,
   fixtureNodes,
   fixtureStatusDone,
 } from './fixtures';
-import { type HeldScan, mockActionPreview, mockActionRun, resetMockActions } from './actions';
+import {
+  protectFolders,
+  type HeldScan,
+  mockActionPreview,
+  mockActionRun,
+  resetMockActions,
+} from './actions';
 import { mockActivityTail } from './actionLog';
 import {
   mockCleanupPreview,
@@ -35,6 +44,7 @@ import {
   mockModulesList,
   mockModulesRefresh,
   resetMockModules,
+  applyModuleSettings,
   setMockDiscoveryDelay,
   setMockModuleFailure,
   setMockModuleUnavailable,
@@ -92,6 +102,7 @@ const IDLE: ScanStatus = {
   previousTakenAt: null,
 };
 
+let settings = DEFAULT_SETTINGS;
 let status: ScanStatus = IDLE;
 /** A tree is available: the last scan finished or was cancelled. */
 let hasResult = false;
@@ -259,7 +270,8 @@ function advance(tick: number): void {
     dirs: Math.floor(done.dirs * share),
     bytes: Math.floor(done.bytes * share),
     errors: Math.floor(done.errors * share),
-    currentPath: PROGRESS_PATHS[tick - 1],
+    currentPath:
+      status.root === FIXTURE_ROOT ? PROGRESS_PATHS[tick - 1] : (status.root ?? FIXTURE_ROOT),
     durationMs: Math.floor(done.durationMs * share),
   };
   publish(SCAN_PROGRESS_EVENT);
@@ -272,6 +284,9 @@ function scanStart(root: string): ScanStatus {
   }
   clearTimer();
   hasResult = false;
+  if (root !== FIXTURE_ROOT && !settings.folders.includes(root))
+    commandError('This folder is unavailable. Choose another folder in Settings.');
+  scanFixture(root, settings.exclusions);
   status = { ...IDLE, state: 'running', root, currentPath: root };
   after(() => advance(1));
   return { ...status };
@@ -325,10 +340,48 @@ const handle: IpcHandler = (cmd, args) => {
   switch (cmd) {
     case 'get_app_info':
       return MOCK_APP_INFO;
+    case 'settings_get':
+      return { home: FIXTURE_ROOT, settings, warning: null };
+    case 'pick_folder':
+      return FIXTURE_ROOT + '/Downloads';
+    case 'settings_save': {
+      const next = argument(args, 'settings') as Settings;
+      if (
+        next.exclusions.some(
+          (pattern) =>
+            pattern.split('/').some((part) => ['', '.', '..'].includes(part)) ||
+            /\[[^\]]*$/.test(pattern),
+        )
+      ) {
+        commandError('Use a name or relative pattern.');
+      }
+      if (next.demoStaleDays < 1 || next.demoStaleDays > 3650)
+        commandError('Enter a threshold between 1 and 3650 days.');
+      if (
+        next.folders.some((folder) => folder !== FIXTURE_ROOT + '/Downloads') ||
+        (next.defaultRoot !== null && !next.folders.includes(next.defaultRoot))
+      )
+        commandError('Choose a saved folder.');
+      const changed =
+        next.defaultRoot !== settings.defaultRoot ||
+        JSON.stringify(next.exclusions) !== JSON.stringify(settings.exclusions) ||
+        JSON.stringify(next.folders) !== JSON.stringify(settings.folders);
+      if (changed) {
+        if (status.state === 'running')
+          commandError('Wait for the scan to finish before changing scan folders or exclusions.');
+        status = IDLE;
+        hasResult = false;
+        protectFolders(next.folders);
+      }
+      if (changed || next.demoStaleDays !== settings.demoStaleDays)
+        applyModuleSettings(next.demoStaleDays);
+      settings = next;
+      return;
+    }
     case 'default_root':
-      return FIXTURE_ROOT;
+      return settings.defaultRoot ?? FIXTURE_ROOT;
     case 'scan_start':
-      return scanStart(stringArgument(args, 'root') ?? FIXTURE_ROOT);
+      return scanStart(stringArgument(args, 'root') ?? settings.defaultRoot ?? FIXTURE_ROOT);
     case 'scan_status':
       return { ...status };
     case 'scan_cancel':
@@ -398,6 +451,8 @@ const handle: IpcHandler = (cmd, args) => {
  */
 export function resetIpcMock(): void {
   clearTimer();
+  settings = DEFAULT_SETTINGS;
+  protectFolders([]);
   status = IDLE;
   hasResult = false;
   scanFailure = null;

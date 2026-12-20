@@ -36,10 +36,6 @@ const LAST_CLEANUP: &str = ".last-cleanup";
 /// An object is a file with this extension; any other file of the sandbox is not an item.
 const OBJECT_EXTENSION: &str = "object";
 
-/// Untouched for this long, an item is Safe; modified more recently, Review. A setting in
-/// phase 2c.
-const STALE_AFTER_DAYS: i64 = 30;
-
 /// The tools the plans run.
 const TOOLS: [&str; 2] = ["rm", "touch"];
 
@@ -81,10 +77,16 @@ impl Module for Demo {
             let name = entry.file_name().to_string_lossy().into_owned();
             let meta = fs::symlink_metadata(&path).map_err(io_at(&path))?;
             if meta.is_dir() {
-                items.push(folder(&path, &name, now)?);
+                items.push(folder(&path, &name, now, ctx.settings.demo_stale_days)?);
             } else if meta.is_file() && path.extension().is_some_and(|ext| ext == OBJECT_EXTENSION)
             {
-                items.push(object(&path, &name, &meta, now)?);
+                items.push(object(
+                    &path,
+                    &name,
+                    &meta,
+                    now,
+                    ctx.settings.demo_stale_days,
+                )?);
             }
             // Anything else — the seeding marker, the housekeeping file — is not an item.
         }
@@ -130,7 +132,12 @@ impl Module for Demo {
 }
 
 /// A folder of the sandbox, judged by its age and its mark.
-fn folder(path: &Path, name: &str, now: DateTime<Utc>) -> Result<Item, ModuleError> {
+fn folder(
+    path: &Path,
+    name: &str,
+    now: DateTime<Utc>,
+    threshold: u16,
+) -> Result<Item, ModuleError> {
     let usage = usage(path)?;
     let keep = fs::symlink_metadata(path.join(KEEP_MARKER)).is_ok();
     let options = if keep {
@@ -152,7 +159,7 @@ fn folder(path: &Path, name: &str, now: DateTime<Utc>) -> Result<Item, ModuleErr
         path: Some(path.to_path_buf()),
         size: Size::exact(usage.bytes),
         last_used: Some(usage.newest),
-        verdict: verdict((now - usage.newest).num_days(), keep),
+        verdict: verdict((now - usage.newest).num_days(), keep, threshold),
         facts: vec![
             Fact::new("files", "Files", FactValue::Count(usage.files)),
             Fact::new("modified", "Modified", FactValue::Date(usage.newest)),
@@ -174,6 +181,7 @@ fn object(
     name: &str,
     meta: &fs::Metadata,
     now: DateTime<Utc>,
+    threshold: u16,
 ) -> Result<Item, ModuleError> {
     let modified = modified(meta, path)?;
     let bytes = meta.blocks() * 512;
@@ -186,7 +194,7 @@ fn object(
         path: Some(path.to_path_buf()),
         size: Size::estimated(bytes),
         last_used: Some(modified),
-        verdict: verdict((now - modified).num_days(), false),
+        verdict: verdict((now - modified).num_days(), false, threshold),
         facts: vec![
             Fact::new("modified", "Modified", FactValue::Date(modified)),
             Fact::new("logical", "Logical size", FactValue::Bytes(meta.len())),
@@ -205,15 +213,15 @@ fn object(
     })
 }
 
-/// A mark wins over any age; then 30 days untouched is Safe and anything newer is Review.
-fn verdict(age_days: i64, keep: bool) -> Verdict {
+/// A mark wins over any age; then reaching the threshold is Safe and anything newer is Review.
+fn verdict(age_days: i64, keep: bool, threshold: u16) -> Verdict {
     if keep {
         return Verdict::new(
             Level::Keep,
             vec![Reason::new("marked-keep", "It holds a KEEP file")],
         );
     }
-    if age_days >= STALE_AFTER_DAYS {
+    if age_days >= i64::from(threshold) {
         return Verdict::new(
             Level::Safe,
             vec![Reason::new(
@@ -299,6 +307,7 @@ mod tests {
     fn discover(sys: &TestSystem) -> Vec<Item> {
         let data = data_dir(sys);
         Demo.discover(&Context {
+            settings: &storage_monitor_core::settings::Settings::default(),
             sys,
             home: sys.root(),
             data_dir: &data,
@@ -384,6 +393,7 @@ mod tests {
             fs::create_dir(&elsewhere).unwrap();
             std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
             let result = Demo.discover(&Context {
+                settings: &storage_monitor_core::settings::Settings::default(),
                 sys: &sys,
                 home: sys.root(),
                 data_dir: &data,
@@ -409,6 +419,7 @@ mod tests {
                 _ => fs::hard_link(&original, &sample).unwrap(),
             }
             let result = Demo.discover(&Context {
+                settings: &storage_monitor_core::settings::Settings::default(),
                 sys: &sys,
                 home: sys.root(),
                 data_dir: &data,
@@ -426,6 +437,28 @@ mod tests {
         discover(&sys);
         sys.remove(&data_dir(&sys).join("demo")).unwrap();
         assert_eq!(discover(&sys).len(), 5);
+    }
+
+    #[test]
+    fn changing_the_threshold_rejudges_folders_and_objects_but_keeps_marked_items() {
+        let sys = TestSystem::new();
+        let data = data_dir(&sys);
+        let settings = storage_monitor_core::settings::Settings {
+            demo_stale_days: 365,
+            ..Default::default()
+        };
+        let items = Demo
+            .discover(&Context {
+                sys: &sys,
+                home: sys.root(),
+                data_dir: &data,
+                settings: &settings,
+            })
+            .unwrap();
+        for name in ["build-cache", "old.object"] {
+            assert_eq!(by_title(&items, name).verdict.level, Level::Review);
+        }
+        assert_eq!(by_title(&items, "keepsake").verdict.level, Level::Keep);
     }
 
     #[test]
@@ -553,6 +586,7 @@ mod tests {
         sys.install("touch");
         let data = data_dir(&sys);
         let ctx = Context {
+            settings: &storage_monitor_core::settings::Settings::default(),
             sys: &sys,
             home: sys.root(),
             data_dir: &data,
@@ -566,6 +600,7 @@ mod tests {
         sys.install("rm");
         let data = data_dir(&sys);
         let ctx = Context {
+            settings: &storage_monitor_core::settings::Settings::default(),
             sys: &sys,
             home: sys.root(),
             data_dir: &data,

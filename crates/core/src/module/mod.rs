@@ -75,6 +75,7 @@ pub enum Availability {
 /// rather than read from `paths::`, so that a test hands a temporary tree to both.
 #[derive(Clone, Copy)]
 pub struct Context<'a> {
+    pub settings: &'a crate::settings::Settings,
     pub sys: &'a dyn System,
     pub home: &'a Path,
     /// The app's own data dir, beside `snapshots/` and `actions.jsonl`.
@@ -174,7 +175,10 @@ mod tests {
     use crate::system::{Reply, TestSystem};
 
     fn context(sys: &TestSystem) -> Context<'_> {
+        static SETTINGS: std::sync::LazyLock<crate::settings::Settings> =
+            std::sync::LazyLock::new(Default::default);
         Context {
+            settings: &SETTINGS,
             sys,
             home: sys.root(),
             data_dir: sys.root(),
