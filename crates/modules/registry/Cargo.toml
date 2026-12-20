@@ -1,6 +1,6 @@
 [package]
 name = "storage-monitor-modules"
-version = "0.4.0"
+version = "1.0.0"
 description = "The cleanup modules compiled into Storage Monitor"
 edition.workspace = true
 rust-version.workspace = true
