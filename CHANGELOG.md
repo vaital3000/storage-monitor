@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.0.0](https://github.com/vaital3000/storage-monitor/compare/v0.4.0...v1.0.0) (2026-12-20)
+
+
+### Features
+
+* cleanup modules and the Cleanup screen (phase 2b) ([#21](https://github.com/vaital3000/storage-monitor/issues/21)) ([d9e156a](https://github.com/vaital3000/storage-monitor/commit/d9e156a7df8c0f64f0c59f6dc42c71e292dc55fc))
+* **desktop:** add storage overview and scan comparisons (phase 6) ([#45](https://github.com/vaital3000/storage-monitor/issues/45)) ([74af507](https://github.com/vaital3000/storage-monitor/commit/74af507bb0361337ddd63cb205e8b0c3b84f7e30))
+* discover and clean Git worktrees with pull request status (phase 3) ([#42](https://github.com/vaital3000/storage-monitor/issues/42)) ([8aaecbf](https://github.com/vaital3000/storage-monitor/commit/8aaecbfea32dd3f731a4d05611ae29a4980f607a))
+* inspect and clean local Docker resources (phase 4) ([#43](https://github.com/vaital3000/storage-monitor/issues/43)) ([ffc6a4a](https://github.com/vaital3000/storage-monitor/commit/ffc6a4a2a120e96beb4af1d444716ad0e638cef4))
+* inspect and clean Xcode build data and simulators (phase 5) ([#44](https://github.com/vaital3000/storage-monitor/issues/44)) ([9262b36](https://github.com/vaital3000/storage-monitor/commit/9262b36cbf9d3e4e9d1335d5bbd5b0d654678b8c))
+* persist scan folders, exclusions and cleanup settings (phase 2c) ([#40](https://github.com/vaital3000/storage-monitor/issues/40)) ([17f5458](https://github.com/vaital3000/storage-monitor/commit/17f54584dbb079f7b3f70ad1f91adffb4ba3e600))
+
+
+### Bug Fixes
+
+* **desktop:** restore window dragging and show Docker build cache in Overview ([#46](https://github.com/vaital3000/storage-monitor/issues/46)) ([25a086f](https://github.com/vaital3000/storage-monitor/commit/25a086f86a6e5d79015768b61b207ef1c0ff0026))
+
 ## [0.4.0](https://github.com/vaital3000/storage-monitor/compare/v0.3.0...v0.4.0) (2026-09-21)
 
 
