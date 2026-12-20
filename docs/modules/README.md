@@ -123,7 +123,9 @@ The rules the core holds you to:
   entry is skipped; refused or failed after one ran, it failed.
 
 The module-level actions of a tool (`docker image prune`, `simctl delete unavailable`) are
-items too: an item that stands for "dangling images", with one action.
+items too. For a command that overlaps individual objects, use a `maintenance`
+item with zero inventory bytes and return true from `Module::standalone`. The
+engine refuses it in a multi-entry batch. The action carries the estimate.
 
 ## What a module may not do
 
@@ -188,6 +190,9 @@ demo's `the_demo_cleans_end_to_end_through_the_engine` is the template.
 
 ## Modules
 
+- **[docker](docker.md)** reports objects and build cache from the active local
+  context. The module rechecks engine identity, usage and eligibility before
+  permanent removal. Record anonymized cache samples with `just fixtures-docker`.
 - **[git-worktrees](git-worktrees.md)** groups linked checkouts by repository.
   Its tests create real Git repositories in temporary folders. GitHub responses are
   recorded by `just fixtures record` and replayed offline.

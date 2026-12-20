@@ -356,7 +356,14 @@ const handle: IpcHandler = (cmd, args) => {
       ) {
         commandError('Use a name or relative pattern.');
       }
-      if ([next.demoStaleDays, next.worktreeStaleDays].some((n) => n < 1 || n > 3650))
+      if (
+        [
+          next.demoStaleDays,
+          next.worktreeStaleDays,
+          next.dockerImageDays,
+          next.dockerContainerDays,
+        ].some((n) => n < 1 || n > 3650)
+      )
         commandError('Enter a threshold between 1 and 3650 days.');
       if (
         next.folders.some((folder) => folder !== FIXTURE_ROOT + '/Downloads') ||
@@ -378,9 +385,17 @@ const handle: IpcHandler = (cmd, args) => {
         changed ||
         next.demoStaleDays !== settings.demoStaleDays ||
         next.worktreeStaleDays !== settings.worktreeStaleDays ||
+        next.dockerImageDays !== settings.dockerImageDays ||
+        next.dockerContainerDays !== settings.dockerContainerDays ||
         next.githubPrLookup !== settings.githubPrLookup
       )
-        applyModuleSettings(next.demoStaleDays, next.worktreeStaleDays, next.githubPrLookup);
+        applyModuleSettings(
+          next.demoStaleDays,
+          next.worktreeStaleDays,
+          next.githubPrLookup,
+          next.dockerImageDays,
+          next.dockerContainerDays,
+        );
       settings = next;
       return;
     }

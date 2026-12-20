@@ -5,6 +5,7 @@ import ConfirmDeleteDialog, { type BatchStatus } from '../components/ConfirmDele
 import ItemDetail from '../components/ItemDetail';
 import ItemTable from '../components/ItemTable';
 import ModulePage from './ModulePage';
+import DockerSummary from '../components/DockerSummary';
 import ModuleStrip from '../components/ModuleStrip';
 import { useSettings } from '../hooks/useSettings';
 import { useModules } from '../hooks/useModules';
@@ -133,7 +134,11 @@ export default function CleanupPage() {
   const views = useMemo(() => modules.data ?? [], [modules.data]);
   const active = views.find((view) => view.id === module && view.presentation);
   const names = useMemo(() => new Map(views.map((view) => [view.id, view.name])), [views]);
-  const all = useMemo(() => items.data?.items ?? [], [items.data]);
+  const all = useMemo(
+    () => items.data?.items.filter((item) => item.kind !== 'maintenance') ?? [],
+    [items.data],
+  );
+  const maintenance = items.data?.items.filter((item) => item.kind === 'maintenance') ?? [];
   const visible = useMemo(() => filtered(all, levels, module), [all, levels, module]);
   // Ticks of items that are gone — a batch, a rediscovery — tick nothing on screen, and a
   // batch is only ever the ticked rows the user can see.
@@ -272,7 +277,9 @@ export default function CleanupPage() {
             <Button onClick={() => changeFilters(levels, ALL_MODULES)}>All modules</Button>
             <h2 className="text-lg font-semibold">{active.name}</h2>
             <span className="text-sm text-muted">
-              {formatBytes(active.totalBytes)} total · {formatBytes(active.safeBytes)} safe
+              {active.id === 'docker' ? '~' : ''}
+              {formatBytes(active.totalBytes)} total · {active.id === 'docker' ? '~' : ''}
+              {formatBytes(active.safeBytes)} safe
             </span>
             <Button
               className="ml-auto"
@@ -299,6 +306,14 @@ export default function CleanupPage() {
         )}
       </header>
 
+      {active?.id === 'docker' && active.status === 'ready' && (
+        <DockerSummary
+          items={items.data?.items ?? []}
+          actions={maintenance.filter((i) => i.module === active.id)}
+          disabled={busy || ticked.size > 0}
+          onPreview={(item) => askAbout(requestsOf([item], new Set([item.id]), choices))}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-2" data-testid="filters">
         <div role="group" aria-label="Verdicts" className="flex gap-1">
           {VERDICT_LEVELS.map((level) => (
@@ -370,7 +385,7 @@ export default function CleanupPage() {
             ) : (
               <ItemTable
                 items={visible}
-                total={items.data.total}
+                total={items.data.total - maintenance.length}
                 moduleNames={names}
                 selection={ticked}
                 onSelectionChange={setSelection}

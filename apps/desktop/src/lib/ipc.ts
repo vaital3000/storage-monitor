@@ -500,6 +500,8 @@ export interface Settings {
   demoStaleDays: number;
   worktreeStaleDays: number;
   githubPrLookup: boolean;
+  dockerImageDays: number;
+  dockerContainerDays: number;
 }
 
 export interface SettingsView {
@@ -516,6 +518,8 @@ export const DEFAULT_SETTINGS: Settings = {
   demoStaleDays: 30,
   worktreeStaleDays: 30,
   githubPrLookup: false,
+  dockerImageDays: 30,
+  dockerContainerDays: 7,
 };
 
 export function settingsGet(): Promise<SettingsView> {

@@ -3431,6 +3431,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "storage-monitor-module-docker"
+version = "0.4.0"
+dependencies = [
+ "chrono",
+ "serde_json",
+ "storage-monitor-core",
+]
+
+[[package]]
 name = "storage-monitor-module-git-worktrees"
 version = "0.4.0"
 dependencies = [
@@ -3447,6 +3456,7 @@ version = "0.4.0"
 dependencies = [
  "storage-monitor-core",
  "storage-monitor-module-demo",
+ "storage-monitor-module-docker",
  "storage-monitor-module-git-worktrees",
 ]
 

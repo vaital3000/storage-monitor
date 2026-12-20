@@ -4,6 +4,7 @@ members = [
     "crates/core",
     "crates/modules/demo",
     "crates/modules/git-worktrees",
+    "crates/modules/docker",
     "crates/modules/registry",
     "crates/cli",
     "apps/desktop/src-tauri",
@@ -20,6 +21,7 @@ authors = ["Vitaliy Pomozov"]
 storage-monitor-core = { path = "crates/core" }
 storage-monitor-module-demo = { path = "crates/modules/demo" }
 storage-monitor-module-git-worktrees = { path = "crates/modules/git-worktrees" }
+storage-monitor-module-docker = { path = "crates/modules/docker" }
 storage-monitor-modules = { path = "crates/modules/registry" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
