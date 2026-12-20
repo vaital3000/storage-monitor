@@ -1,6 +1,5 @@
-// The Cleanup screen's view of the modules: their states and the items they hold, kept
-// current by the `modules:state` events, with the discovery of every module that never ran
-// started when the screen first opens.
+// Overview and Cleanup listen for module states. Cleanup also reads the items
+// and starts any discoveries that have never run.
 
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
@@ -22,20 +21,12 @@ export interface ModulesController {
 
 /**
  * Both queries have `staleTime: 0`, which is the Activity query's rule and not the tree's.
- * The events that keep them current are heard only while this screen is mounted, and the
- * shell renders one screen at a time: a rediscovery that finishes while the user is on the
- * Explorer says so to nobody. Reading again on every open is what makes that harmless; the
- * two commands are lookups in memory.
+ * Discovery can finish while both pages are unmounted. Reread the registry
+ * and items on each visit. Both commands are lookups in memory.
  */
-export function useModules(): ModulesController {
+export function useModuleList() {
   const client = useQueryClient();
   const modules = useQuery({ queryKey: ['modules'], queryFn: modulesList, staleTime: 0 });
-  const items = useQuery({
-    queryKey: ['cleanupItems'],
-    queryFn: () => cleanupItems(),
-    staleTime: 0,
-  });
-
   const reread = useCallback(() => {
     void client.invalidateQueries({ queryKey: ['modules'] });
     void client.invalidateQueries({ queryKey: ['cleanupItems'] });
@@ -44,10 +35,16 @@ export function useModules(): ModulesController {
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let gone = false;
-    void onModulesState(reread).then((stop) => {
-      if (gone) stop();
-      else unlisten = stop;
-    });
+    void onModulesState(reread)
+      .then((stop) => {
+        if (gone) stop();
+        else {
+          unlisten = stop;
+          // A running discovery may have finished between mount and subscription.
+          reread();
+        }
+      })
+      .catch(() => undefined);
     return () => {
       gone = true;
       unlisten?.();
@@ -61,6 +58,18 @@ export function useModules(): ModulesController {
     },
     [reread],
   );
+
+  return { modules, refresh };
+}
+
+/** Cleanup discovers idle modules on entry. Overview waits for a user action. */
+export function useModules(): ModulesController {
+  const { modules, refresh } = useModuleList();
+  const items = useQuery({
+    queryKey: ['cleanupItems'],
+    queryFn: () => cleanupItems(),
+    staleTime: 0,
+  });
 
   // A module nobody has asked yet is asked once, when the list first arrives. Once per
   // mount: a module that is idle again later is one the backend forgot, which it does not.

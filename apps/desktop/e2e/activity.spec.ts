@@ -40,6 +40,7 @@ function open(page: Page, section: string): Promise<void> {
  */
 async function deleteThree(page: Page): Promise<void> {
   await page.goto('/');
+  await open(page, 'Explorer');
   await page.getByRole('button', { name: 'Scan', exact: true }).click();
   await expect(page.getByRole('table')).toBeVisible();
   for (const name of ['Library', 'Downloads', 'Movies']) {

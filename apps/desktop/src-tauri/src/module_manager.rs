@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use chrono::{DateTime, Utc};
-use storage_monitor_core::cleanup::Held;
-use storage_monitor_core::module::{Availability, Context, Item, Level, Module};
+use storage_monitor_core::cleanup::{Held, Request};
+use storage_monitor_core::module::{ActionSpec, Availability, Context, Item, Level, Module};
 use storage_monitor_core::system::System;
 
 use crate::preferences::Preferences;
@@ -264,6 +264,29 @@ impl ModuleManager {
         emitter.emit(&view(self.inner.registry[index].as_ref(), slot));
     }
 
+    /// All individual Safe requests, independent of the display limit. The
+    /// ordinary preview and execution paths still enforce every guard.
+    pub fn safe_requests(&self) -> Vec<Request> {
+        let slots = self.lock();
+        let mut requests = vec![];
+        for (module, slot) in self.inner.registry.iter().zip(slots.iter()) {
+            for (item, action) in candidates(module.as_ref(), slot) {
+                requests.push(Request {
+                    item: item.id.clone(),
+                    action: action.id.clone(),
+                    options: action
+                        .options
+                        .iter()
+                        .filter(|o| o.default && !o.force)
+                        .map(|o| o.id.clone())
+                        .collect(),
+                    skip_reason: None,
+                });
+            }
+        }
+        requests
+    }
+
     /// Standalone actions first, then objects by size, at most `limit` rows in total.
     pub fn items(&self, limit: usize) -> (Vec<Item>, usize) {
         let held: Vec<Arc<Vec<Item>>> = self
@@ -343,9 +366,31 @@ impl ModuleManager {
     }
 }
 
-/// A module as the UI sees it. The totals are over the items it holds, which is what the
-/// screen lists — including while a refresh runs, and after one failed.
+/// Use the same default action as a tick in Cleanup. A standalone command
+/// can affect several items and always needs a separate preview.
+fn candidates<'a>(
+    module: &'a dyn Module,
+    slot: &'a Slot,
+) -> impl Iterator<Item = (&'a Item, &'a ActionSpec)> {
+    slot.items
+        .iter()
+        .filter(|_| slot.status == Status::Ready)
+        .flat_map(|items| items.iter())
+        .filter(|item| {
+            item.verdict.level == Level::Safe
+                && item.kind != "maintenance"
+                && !module.standalone(item)
+        })
+        .filter_map(|item| Some((item, item.actions.first()?)))
+}
+
+/// Cleanup can still show the last successful inventory during a refresh or
+/// after a failure. Only fresh results count towards the Overview estimate.
 fn view(module: &dyn Module, slot: &Slot) -> ModuleView {
+    let (reclaimable_count, reclaimable_bytes) = candidates(module, slot)
+        .fold((0, 0u64), |(n, total), (_, action)| {
+            (n + 1, total.saturating_add(action.estimated_free))
+        });
     let descriptor = module.descriptor();
     let items = slot.items.as_deref().map(Vec::as_slice).unwrap_or_default();
     let (status, reason) = match &slot.status {
@@ -364,6 +409,8 @@ fn view(module: &dyn Module, slot: &Slot) -> ModuleView {
         reason,
         item_count: items.iter().filter(|i| i.kind != "maintenance").count(),
         total_bytes: items.iter().map(|item| item.size.bytes).sum(),
+        reclaimable_count,
+        reclaimable_bytes,
         safe_bytes: items
             .iter()
             .filter(|item| item.verdict.level == Level::Safe)
@@ -385,9 +432,7 @@ mod tests {
     use std::time::Duration;
 
     use storage_monitor_core::action::Mode;
-    use storage_monitor_core::module::{
-        ActionSpec, Descriptor, ModuleError, Reason, Size, Step, Verdict,
-    };
+    use storage_monitor_core::module::{Descriptor, ModuleError, Reason, Size, Step, Verdict};
     use storage_monitor_core::system::TestSystem;
 
     const WAIT: Duration = Duration::from_secs(5);
@@ -668,6 +713,65 @@ mod tests {
         next(&rx);
         assert_eq!(next(&rx).id, "second");
         assert_eq!(first.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn overview_only_requests_ready_safe_individual_actions_even_beyond_the_table_limit() {
+        let sys = Arc::new(TestSystem::new());
+        let candidate = |name: &str, level| {
+            let mut row = item("probe", name, 100, level);
+            row.actions.push(ActionSpec {
+                id: "delete".into(),
+                label: "Delete".into(),
+                estimated_free: 42,
+                options: vec![storage_monitor_core::module::ActionOption {
+                    id: "force".into(),
+                    label: "Force".into(),
+                    default: true,
+                    force: true,
+                }],
+            });
+            row
+        };
+        let mut bulk = candidate("all", Level::Safe);
+        bulk.kind = "maintenance".into();
+        let probe = Arc::new(Probe::new(
+            "probe",
+            vec![
+                bulk,
+                item("probe", "read-only", 200, Level::Safe),
+                candidate("review", Level::Review),
+                candidate("kept", Level::Keep),
+                candidate("first", Level::Safe),
+                candidate("second", Level::Safe),
+            ],
+        ));
+        let manager = manager(&sys, std::slice::from_ref(&probe));
+        let (emitter, rx) = recorder();
+        assert!(manager.safe_requests().is_empty());
+        manager.refresh(emitter.clone(), &[]);
+        next(&rx);
+        let ready = next(&rx);
+        assert_eq!((ready.reclaimable_count, ready.reclaimable_bytes), (2, 84));
+        assert_eq!(manager.items(1).0[0].kind, "maintenance");
+        let requests = manager.safe_requests();
+        assert_eq!(
+            requests.iter().map(|r| r.item.as_str()).collect::<Vec<_>>(),
+            ["probe:first", "probe:second"]
+        );
+        assert!(
+            requests
+                .iter()
+                .all(|r| r.options.is_empty() && r.action == "delete")
+        );
+        probe.failing.store(true, Ordering::SeqCst);
+        manager.refresh(emitter, &[]);
+        assert_eq!(next(&rx).reclaimable_count, 0);
+        let failed = next(&rx);
+        assert_eq!(failed.status, ModuleStatus::Failed);
+        assert!(failed.safe_bytes > 0);
+        assert_eq!(failed.reclaimable_bytes, 0);
+        assert!(manager.safe_requests().is_empty());
     }
 
     #[test]

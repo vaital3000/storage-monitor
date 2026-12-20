@@ -42,6 +42,8 @@ export interface ScanStatus {
   hasPrevious: boolean;
   /** RFC 3339 timestamp of the previous snapshot. */
   previousTakenAt: string | null;
+  /** Start of the current scan result, preserved across patches. */
+  startedAt: string | null;
 }
 
 export interface Crumb {
@@ -387,6 +389,9 @@ export interface ModuleView {
   /** Over the items it holds — after a failed refresh, those of the last one that worked. */
   totalBytes: number;
   safeBytes: number;
+  /** Individually actionable Safe entries from a successful discovery. */
+  reclaimableCount: number;
+  reclaimableBytes: number;
   /** RFC 3339: when the held items were found. */
   discoveredAt: string | null;
 }
@@ -559,6 +564,11 @@ export function scanCancel(): Promise<ScanStatus> {
   return invoke<ScanStatus>('scan_cancel');
 }
 
+/** Resolve the current id of a folder from a snapshot. */
+export function treeNodeId(path: string): Promise<NodeId | null> {
+  return invoke<NodeId | null>('tree_node_id', { path });
+}
+
 /** One page of the last scan's tree: node `id` (default: the root) with up to `limit` children (default: 500). */
 export function treeNode(id?: NodeId, limit?: number): Promise<NodeView> {
   return invoke<NodeView>('tree_node', { id, limit });
@@ -620,6 +630,11 @@ export function modulesRefresh(ids?: string[]): Promise<ModuleView[]> {
 /** What the modules hold, largest first: at most `limit` items (default: 2000). */
 export function cleanupItems(limit?: number): Promise<ItemsPage> {
   return invoke<ItemsPage>('cleanup_items', { limit });
+}
+
+/** All eligible requests, independent of the item table's page size. */
+export function safeCleanupRequests(): Promise<CleanupRequest[]> {
+  return invoke<CleanupRequest[]>('safe_cleanup_requests');
 }
 
 /** What cleaning `requests` would do in each mode, with nothing touched. */

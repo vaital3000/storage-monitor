@@ -19,6 +19,7 @@ import {
 import {
   FIXTURE_ROOT,
   fixtureDisk,
+  fixtureEntry,
   scanFixture,
   fixtureGrowers,
   fixtureNodeView,
@@ -43,6 +44,7 @@ import {
   mockCleanupItems,
   heldItems,
   mockModulesList,
+  mockSafeCleanupRequests,
   mockModulesRefresh,
   resetMockModules,
   applyModuleSettings,
@@ -101,6 +103,7 @@ const IDLE: ScanStatus = {
   error: null,
   hasPrevious: false,
   previousTakenAt: null,
+  startedAt: null,
 };
 
 let settings = DEFAULT_SETTINGS;
@@ -330,11 +333,15 @@ function heldScan(): HeldScan {
  */
 function runBatch(paths: string[], mode: DeletionMode): BatchResult {
   const batch = mockActionRun(paths, mode, heldScan());
+  refreshCounters();
+  return batch;
+}
+
+function refreshCounters() {
   if (hasResult) {
     const patched = fixtureStatusDone();
     status = { ...status, files: patched.files, dirs: patched.dirs, bytes: patched.bytes };
   }
-  return batch;
 }
 
 const handle: IpcHandler = (cmd, args) => {
@@ -407,6 +414,8 @@ const handle: IpcHandler = (cmd, args) => {
       return { ...status };
     case 'scan_cancel':
       return scanCancel();
+    case 'tree_node_id':
+      return hasResult ? (fixtureEntry(stringArgument(args, 'path') ?? '')?.id ?? null) : null;
     case 'tree_node': {
       if (!hasResult) {
         commandError('no scan result');
@@ -454,12 +463,17 @@ const handle: IpcHandler = (cmd, args) => {
       }
       return mockModulesRefresh(Array.isArray(ids) ? ids.map(String) : []);
     }
+    case 'safe_cleanup_requests':
+      return mockSafeCleanupRequests();
     case 'cleanup_items':
       return mockCleanupItems(numberArgument(args, 'limit') ?? DEFAULT_ITEMS_LIMIT);
     case 'cleanup_preview':
       return mockCleanupPreview(cleanupRequests(args, cmd));
-    case 'cleanup_run':
-      return mockCleanupRun(cleanupRequests(args, cmd), modeArgument(args, cmd));
+    case 'cleanup_run': {
+      const result = mockCleanupRun(cleanupRequests(args, cmd), modeArgument(args, cmd));
+      refreshCounters();
+      return result;
+    }
     case 'plugin:opener|reveal_item_in_dir': {
       // `revealItemInDir(path)` sends `{ paths: [path] }`.
       const paths = argument(args, 'paths');

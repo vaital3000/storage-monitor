@@ -34,6 +34,7 @@ export const IDLE_STATUS: ScanStatus = {
   error: null,
   hasPrevious: false,
   previousTakenAt: null,
+  startedAt: null,
 };
 
 export interface ScanController {
@@ -142,14 +143,18 @@ export function useScan(): ScanController {
   }, []);
 
   const start = useCallback(async (root?: string) => {
+    const asked = live.current;
     setCancelling(false);
     try {
       const started = await scanStart(root);
+      // A tiny scan can finish before its start reply reaches the window.
+      if (live.current !== asked) return;
       touched.current = true;
       // A progress event may have arrived while the reply was on its way; it is fresher.
       setStatus((current) => (current.state === 'running' ? current : started));
       setReady(true);
     } catch (e: unknown) {
+      if (live.current !== asked) return;
       touched.current = true;
       // "a scan is already running": the running status on screen is still right.
       setStatus((current) =>

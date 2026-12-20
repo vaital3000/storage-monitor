@@ -150,7 +150,7 @@ function ResultHeader({ status, disk, onRescan }: ResultHeaderProps) {
   return (
     <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <h2 className="truncate text-xl font-semibold" title={root}>
+        <h2 className="truncate text-2xl font-semibold tracking-tight" title={root}>
           {basename(root)}
         </h2>
         <p data-testid="scan-summary" className="text-sm text-muted tabular-nums">
@@ -296,7 +296,7 @@ function FailedState({ error, onRetry }: { error: string | null; onRetry: () => 
   );
 }
 
-export default function ExplorerPage() {
+export default function ExplorerPage({ initialNode = ROOT_ID }: { initialNode?: NodeId } = {}) {
   const settings = useSettings();
   const scan = useScan();
   const { status, generation, hasResult } = scan;
@@ -305,7 +305,7 @@ export default function ExplorerPage() {
 
   // The node on screen, valid for one generation: ids change with every scan, so a new
   // tree opens at its root. `focus` remembers whether the keyboard brought us there.
-  const [nav, setNav] = useState({ generation, id: ROOT_ID, focus: false });
+  const [nav, setNav] = useState({ generation, id: initialNode, focus: false });
   const current = nav.generation === generation ? nav : { id: ROOT_ID, focus: false };
   const open = useCallback(
     (id: NodeId) => setNav({ generation, id, focus: isKeyboard() }),

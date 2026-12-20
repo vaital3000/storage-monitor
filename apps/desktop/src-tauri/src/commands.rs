@@ -87,6 +87,15 @@ pub fn tree_node(
         .ok_or_else(|| format!("unknown node {id}"))
 }
 
+/// Resolve a snapshot path against the current tree. A splice can renumber
+/// ids or remove the folder entirely, while the snapshot stays unchanged.
+#[tauri::command]
+pub fn tree_node_id(manager: State<'_, ScanManager>, path: PathBuf) -> Option<NodeId> {
+    manager
+        .with_result(|result, _| result.tree.find(&path))
+        .flatten()
+}
+
 /// Usage of the volume holding `path` (default: the scan root, else the home folder).
 #[tauri::command]
 pub fn disk_usage(
@@ -212,6 +221,12 @@ pub fn modules_refresh<R: Runtime>(
 pub fn cleanup_items(modules: State<'_, ModuleManager>, limit: Option<usize>) -> ItemsPage {
     let (items, total) = modules.items(limit.unwrap_or(DEFAULT_ITEMS_LIMIT));
     ItemsPage { items, total }
+}
+
+/// Requests only. No command lines cross back from the window.
+#[tauri::command]
+pub fn safe_cleanup_requests(modules: State<'_, ModuleManager>) -> Vec<Request> {
+    modules.safe_requests()
 }
 
 /// What cleaning `requests` would do in each mode, with nothing touched.

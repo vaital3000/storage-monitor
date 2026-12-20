@@ -43,12 +43,14 @@ macro_rules! every_command {
             commands::scan_status,
             commands::scan_cancel,
             commands::tree_node,
+            commands::tree_node_id,
             commands::disk_usage,
             commands::top_growers,
             commands::action_preview,
             commands::action_run,
             commands::activity_log,
             commands::modules_list,
+            commands::safe_cleanup_requests,
             commands::open_item_link,
             commands::modules_refresh,
             commands::cleanup_items,
@@ -311,6 +313,11 @@ mod tests {
         assert_eq!(ipc.ok("scan_cancel", json!({}))["state"], json!("idle"));
         assert_eq!(ipc.err("tree_node", json!({})), "no scan result");
         assert_eq!(ipc.ok("top_growers", json!({})), json!([]));
+        assert_eq!(
+            ipc.ok("tree_node_id", json!({"path":dir.path()})),
+            json!(null)
+        );
+        assert_eq!(ipc.ok("safe_cleanup_requests", json!({})), json!([]));
         let usage = ipc.ok("disk_usage", json!({ "path": dir.path() }));
         assert!(
             usage["total"].as_u64().is_some_and(|total| total > 0),
@@ -415,6 +422,19 @@ mod tests {
             "the walk reached the manager: {done}"
         );
 
+        assert!(
+            done["startedAt"]
+                .as_str()
+                .is_some_and(|s| chrono::DateTime::parse_from_rfc3339(s).is_ok())
+        );
+        assert_eq!(ipc.ok("tree_node_id", json!({"path":dir.path()})), json!(0));
+        assert_eq!(
+            ipc.ok(
+                "tree_node_id",
+                json!({"path":dir.path().join("hidden.tmp")})
+            ),
+            json!(null)
+        );
         let tree = ipc.ok("tree_node", json!({}));
         let rows = tree["children"].as_array().unwrap();
         assert!(!rows.is_empty());

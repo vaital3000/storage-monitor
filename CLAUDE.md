@@ -45,19 +45,20 @@ apps/desktop/src-tauri/   Tauri commands and app state, thin wrapper over core
                           record, forget, patch the tree, rediscover
   src/views.rs            camelCase payloads that cross IPC (ScanStatus, NodeView)
   src/preferences.rs      native folder picker, settings_get and settings_save
-  src/commands.rs         Tauri commands over the manager and core
+  src/commands.rs         Tauri commands including tree_node_id and safe_cleanup_requests (ADR 0013)
 apps/desktop/src/         React UI. Backend calls only through src/lib/ipc.ts
   lib/                    ipc.ts (typed commands and events), format.ts, nodeErrors.ts,
                           blockReasons.ts (a guard verdict in words), pages.ts,
-                          batchQuestion.ts (what the dialog asks and reports, for both screens),
+                          batchQuestion.ts (shared dialog questions and reports),
                           selection.ts, facts.ts, items.ts, commandLine.ts (Cleanup's helpers)
   hooks/                  useScan: the scan state machine fed by scan:progress and scan:done;
-                          useModules: the modules and their items, kept by modules:state
+                          useModuleList and useModules: summaries and items kept by modules:state
+                          useCleanupBatch: preview, confirm, run and refresh in Overview and Cleanup
                           useSettings: saved scan folders, filters, deletion and module preferences
-  pages/                  ExplorerPage, CleanupPage, ModulePage, ActivityPage, SettingsPage, PlaceholderPage
-  components/             app shell, NodeTable, Treemap (ECharts), Breadcrumbs, ScanProgress,
+  pages/                  OverviewPage (default), ExplorerPage, CleanupPage, ModulePage, ActivityPage, SettingsPage
+  components/             app shell, VolumeSummary, NodeTable, Treemap (ECharts), Breadcrumbs, ScanProgress,
                           ItemTable, ItemDetail, ModuleStrip, VerdictBadge,
-                          ConfirmDeleteDialog (the one door to a deletion, for both screens)
+                          ConfirmDeleteDialog (shared by Overview, Explorer and Cleanup)
   mocks/                  IPC mock and the /Users/demo fixture (unit tests, e2e, `just dev-web`)
     ipc.ts                the commands; fixtures.ts the scanned tree
     actions.ts            mirrors core's action/{guards,engine}.rs; actionLog.ts its log.rs
@@ -88,7 +89,7 @@ just fixtures-docker  refresh anonymized Docker cache rows from a running local 
 just fixtures record  refresh the public GitHub CLI fixture (requires authenticated gh)
 just setup      install JS deps and the Playwright browser
 just dev        run the desktop app
-just dev-web    run the UI in a browser with mocked IPC (fastest UI loop): the Explorer over the fixture
+just dev-web    open Overview in a browser with mocked IPC and demo data
 just test       cargo test + vitest
 just e2e        Playwright against the mocked UI
 just lint       fmt --check, clippy -D warnings, tsc, eslint, prettier --check
@@ -162,7 +163,7 @@ exact bytes and every old line reads.
   `TestSystem::replay`); tests must pass on Linux. How to write one:
   `docs/modules/README.md`.
 - UI changes: add or update a Playwright test and attach the `explorer.png`
-  (and `home.png`, and `cleanup.png` for Cleanup, `worktrees.png` for Git, `docker.png` for Docker, `xcode.png` for Xcode or `settings.png` for Settings) screenshots that
+  (and `home.png`, `overview.png` and `overview-dark.png` for Overview, `cleanup.png` for Cleanup, `worktrees.png` for Git, `docker.png` for Docker, `xcode.png` for Xcode or `settings.png` for Settings) screenshots that
   `just e2e` writes under `apps/desktop/test-results/` to the PR.
 
 ## Definition of Done
@@ -192,7 +193,10 @@ exact bytes and every old line reads.
   deletion runs. A screen that deletes _while_ Activity is mounted is what would change
   that; `ExplorerPage`'s `afterBatch` and the page's own `useQuery` both say so. The
   modules' two queries (`['modules']`, `['cleanupItems']`) are the other exception, for
-  the same reason: their `modules:state` events are heard only while Cleanup is mounted.
+  the same reason. Overview and Cleanup listen for `modules:state` while mounted.
+  Overview reads summaries only until the user asks for a preview. It starts
+  discovery on Scan or Check modules. Cleanup also discovers idle modules on entry.
+  See [ADR 0013](docs/adr/0013-overview.md) for estimates and snapshot navigation.
   A cleanup batch marks the Explorer's `['treeNode']` and `['diskUsage']` stale, since its
   splice moved every id in them.
 - `StatusEmitter::emit` runs while the manager lock is held: an implementation
@@ -273,7 +277,7 @@ exact bytes and every old line reads.
   time, CI runners are UTC, and in UTC `getUTCHours` for `getHours` is the same
   function — so the tests that exist for that mix-up cannot see it there.
   `the_suite_runs_outside_utc` in `src/lib/format.test.ts` fails if the pin goes.
-- Playwright serves the mock on port 1430 and writes `explorer.png`,
+- Playwright serves the mock on port 1430 and writes `overview.png`, `overview-dark.png`, `explorer.png`,
   `explorer-dark.png`, `explorer-selection.png`, `cleanup.png`, `cleanup-dialog.png`,
   `settings.png`, `worktrees.png`, `docker.png`, `xcode.png`, `activity.png` and `home.png` under `apps/desktop/test-results/`, which it wipes on
   every run.

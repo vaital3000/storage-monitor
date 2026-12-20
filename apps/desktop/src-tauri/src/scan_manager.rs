@@ -515,6 +515,7 @@ impl Inner {
             },
             error: self.error.clone(),
             has_previous: self.previous_sizes.is_some(),
+            started_at: self.result.as_ref().map(|r| r.started_at),
             previous_taken_at: self.previous_taken_at,
         }
     }
@@ -783,6 +784,7 @@ mod tests {
         assert_eq!((status.files, status.dirs, status.errors), (3, 2, 0));
         assert!(status.bytes > 0);
         assert_eq!(status.current_path, "");
+        assert_eq!(status.started_at, manager.with_result(|r, _| r.started_at));
         assert_eq!(status.error, None);
         assert!(!status.has_previous);
         assert!(status.previous_taken_at.is_none());

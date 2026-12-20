@@ -100,7 +100,7 @@ function SettingsForm({ view, hasDemo }: { view: SettingsView; hasDemo: boolean 
       }}
     >
       <header className="flex items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold">Settings</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">Settings</h2>
         <div className="flex items-center gap-3">
           <span role="status" className="flex items-center gap-1 text-muted">
             {saved && (
@@ -139,8 +139,8 @@ function SettingsForm({ view, hasDemo }: { view: SettingsView; hasDemo: boolean 
             <div>
               <h3 className="text-base font-semibold">Scan folders</h3>
               <p className="mt-1 text-muted">
-                Choose one folder for Explorer. Cleanup can use all listed folders. Protected paths
-                stay blocked.
+                Choose a folder for Overview and Explorer. Cleanup can use all listed folders.
+                Protected paths stay blocked.
               </p>
             </div>
             <Button className="shrink-0" onClick={() => void addFolder()}>
@@ -222,7 +222,7 @@ function SettingsForm({ view, hasDemo }: { view: SettingsView; hasDemo: boolean 
             Default deletion mode
           </h3>
           <p className="mt-1 text-muted">
-            Sets the first action in Explorer and the initial choice in Cleanup.
+            Sets the first action in Explorer and the initial choice in Overview and Cleanup.
           </p>
           <div className="mt-3 flex gap-6" role="radiogroup" aria-label="Default deletion mode">
             {(['trash', 'permanent'] as const).map((mode) => (

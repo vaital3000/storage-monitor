@@ -1,19 +1,25 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import AppShell from './components/AppShell';
-import { getAppInfo, modulesList } from './lib/ipc';
-import { DEFAULT_PAGE, PAGES, pageEntry, type PageId } from './lib/pages';
+import { getAppInfo, modulesList, type NodeId } from './lib/ipc';
+import { DEFAULT_PAGE, PAGES, type PageId } from './lib/pages';
 import ActivityPage from './pages/ActivityPage';
 import CleanupPage from './pages/CleanupPage';
 import ExplorerPage from './pages/ExplorerPage';
 import SettingsPage from './pages/SettingsPage';
-import PlaceholderPage from './pages/PlaceholderPage';
+import OverviewPage from './pages/OverviewPage';
+
+interface Route {
+  page: PageId;
+  node?: NodeId;
+  module?: string;
+}
 
 export default function App() {
-  const [page, setPage] = useState<PageId>(DEFAULT_PAGE);
+  const [route, navigate] = useState<Route>({ page: DEFAULT_PAGE });
+  const { page } = route;
   const info = useQuery({ queryKey: ['appInfo'], queryFn: getAppInfo, staleTime: Infinity });
-  // The Cleanup page's own query: one cache for the sidebar and the page. Cleanup opens once
-  // the build is known to ship a module, which a release build of phase 2b does not.
+  // The sidebar and both module screens share the same registry query.
   const modules = useQuery({ queryKey: ['modules'], queryFn: modulesList, staleTime: 0 });
   const hasModules = (modules.data?.length ?? 0) > 0;
   const pages = useMemo(
@@ -29,19 +35,31 @@ export default function App() {
         : '…';
 
   return (
-    <AppShell page={page} pages={pages} onNavigate={setPage} versionLabel={versionLabel}>
+    <AppShell
+      page={page}
+      pages={pages}
+      onNavigate={(page) => navigate({ page })}
+      versionLabel={versionLabel}
+    >
       {/* One page at a time, which is what lets the Activity screen re-read the record on
           every open rather than being told to: leaving the Explorer unmounts it. */}
       {page === 'explorer' ? (
-        <ExplorerPage />
+        <ExplorerPage initialNode={route.node} />
       ) : page === 'activity' ? (
         <ActivityPage />
       ) : page === 'cleanup' ? (
-        <CleanupPage />
+        <CleanupPage initialModule={route.module} />
       ) : page === 'settings' ? (
         <SettingsPage hasDemo={modules.data?.some((module) => module.id === 'demo') ?? false} />
       ) : (
-        <PlaceholderPage title={pageEntry(page).label} />
+        <OverviewPage
+          onExplore={(node) =>
+            navigate((current) =>
+              current.page === 'overview' ? { page: 'explorer', node } : current,
+            )
+          }
+          onCleanup={(module) => navigate({ page: 'cleanup', module })}
+        />
       )}
     </AppShell>
   );
