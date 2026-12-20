@@ -1,4 +1,5 @@
 //! Xcode owns build folders. CoreSimulator owns devices and runtimes.
+mod derived;
 mod folders;
 mod simulators;
 

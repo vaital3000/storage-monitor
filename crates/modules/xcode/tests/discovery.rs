@@ -8,7 +8,7 @@ use std::{
 use storage_monitor_core::{
     action::{EntryResult, EntryStatus, Limits, Mode},
     cleanup::{self, Held, Request},
-    module::{Context, Item, Level, Module, Step},
+    module::{Context, FactValue, Item, Level, Module, Step},
     settings::Settings,
     system::{Reply, System, TestSystem},
 };
@@ -54,6 +54,140 @@ fn touch(sys: &TestSystem, path: &Path, age: i64) {
         .unwrap();
 }
 
+fn workspace(folder: &Path, path: &Path) {
+    let mut metadata = plist::Dictionary::new();
+    metadata.insert("WorkspacePath".into(), path.to_str().unwrap().into());
+    plist::to_file_binary(folder.join("info.plist"), &metadata).unwrap();
+}
+
+fn value<'a>(item: &'a Item, key: &str) -> &'a FactValue {
+    &item.facts.iter().find(|f| f.key == key).unwrap().value
+}
+
+#[test]
+fn derived_data_identifies_worktrees_but_only_targets_the_build_folder() {
+    let sys = TestSystem::new();
+    let first = dir(&sys, "Xcode/DerivedData/Runner-one");
+    let second = dir(&sys, "Xcode/DerivedData/Runner-two");
+    let project = sys
+        .root()
+        .join("Store/.worktrees/feature/ios/Runner.xcworkspace");
+    fs::create_dir_all(&project).unwrap();
+    workspace(&first, &project);
+    workspace(
+        &second,
+        &sys.root()
+            .join(".codex/worktrees/fix/Store/ios/Runner.xcworkspace"),
+    );
+    let items = discover(&sys);
+    let app = find(&items, "Runner · feature");
+    assert_eq!(app.subtitle.as_deref(), Some("Store/ios"));
+    assert_eq!(value(app, "workspace"), &FactValue::Path(project.clone()));
+    assert_eq!(
+        value(app, "workspaceStatus"),
+        &FactValue::Text("Found".into())
+    );
+    let missing = find(&items, "Runner · fix");
+    assert_eq!(missing.subtitle.as_deref(), Some("Store/ios"));
+    assert_eq!(
+        value(missing, "workspaceStatus"),
+        &FactValue::Text("Not found".into())
+    );
+    assert_eq!(missing.verdict.level, Level::Review);
+    let held = Held::new([(&Xcode as &dyn Module, items.as_slice())]);
+    cleanup::execute(
+        &[request(app)],
+        &held,
+        &Limits::for_home(sys.root().to_owned()),
+        &sys,
+        Mode::Trash,
+        &mut |_| {},
+    );
+    assert!(!first.exists() && second.exists() && project.exists());
+}
+
+#[test]
+fn derived_data_flags_results_and_symbols_even_on_old_builds() {
+    let sys = TestSystem::new();
+    for (name, artifacts) in [
+        (
+            "Tests",
+            vec!["Logs/Test/App.xcresult", "TestResults/Other.xcresult"],
+        ),
+        (
+            "Release",
+            vec![
+                "Build/Intermediates.noindex/ArchiveIntermediates/App/BuildProductsPath/Release-iphoneos/App.app.dSYM",
+                "Logs/Test/App.xcresult",
+            ],
+        ),
+        (
+            "Simulator",
+            vec!["Build/Products/Debug-iphonesimulator/App.app.dSYM"],
+        ),
+        ("Archive", vec!["Output/App.xcarchive"]),
+    ] {
+        let folder = dir(
+            &sys,
+            &format!("Xcode/DerivedData/{name}-abcdefghijklmnopqrstuvwxyz"),
+        );
+        for path in artifacts {
+            fs::create_dir_all(folder.join(path)).unwrap();
+        }
+        touch(&sys, &folder, 90);
+    }
+    let items = discover(&sys);
+    let tests = find(&items, "Tests");
+    assert_eq!(value(tests, "testResults"), &FactValue::Count(2));
+    assert_eq!(tests.verdict.level, Level::Review);
+    assert!(tests.actions[0].label.contains("test results"));
+    let release = find(&items, "Release");
+    assert_eq!(release.verdict.level, Level::Review);
+    assert_eq!(value(release, "symbols"), &FactValue::Count(1));
+    for label in ["dSYMs", "test results"] {
+        assert!(release.actions[0].label.contains(label));
+    }
+    for code in ["symbols", "testResults"] {
+        assert!(release.verdict.reasons.iter().any(|r| r.code == code));
+    }
+    assert_eq!(find(&items, "Archive").verdict.level, Level::Review);
+    assert_eq!(find(&items, "Simulator").verdict.level, Level::Safe);
+}
+
+#[test]
+fn derived_data_rechecks_when_symbols_arrive_after_discovery() {
+    let sys = TestSystem::new();
+    let folder = dir(&sys, "Xcode/DerivedData/App-abcdefghijklmnopqrstuvwxyz");
+    fs::create_dir_all(folder.join("Build/Products")).unwrap();
+    touch(&sys, &folder, 90);
+    let items = discover(&sys);
+    let app = find(&items, "App");
+    assert_eq!(app.verdict.level, Level::Safe);
+    fs::create_dir_all(folder.join("Build/Products/App.app.dSYM")).unwrap();
+    assert!(Xcode.revalidate(app, &sys).is_err());
+    assert_eq!(find(&discover(&sys), "App").verdict.level, Level::Review);
+}
+
+#[test]
+fn derived_data_treats_untrusted_paths_as_labels_and_keeps_nested_checkouts() {
+    let sys = TestSystem::new();
+    let folder = dir(
+        &sys,
+        "Xcode/DerivedData/Fallback-abcdefghijklmnopqrstuvwxyz",
+    );
+    symlink(sys.root(), sys.root().join("redirect")).unwrap();
+    workspace(&folder, &sys.root().join("redirect/Store.xcodeproj"));
+    fs::create_dir_all(folder.join("SourcePackages/checkouts/Kit/.git")).unwrap();
+    let items = discover(&sys);
+    let app = find(&items, "Store");
+    assert_eq!(
+        value(app, "workspaceStatus"),
+        &FactValue::Text("Not checked".into())
+    );
+    assert_eq!(app.verdict.level, Level::Keep);
+    assert!(app.actions.is_empty());
+}
+
 #[test]
 fn build_data_uses_plists_and_allocated_bytes_without_following_links() {
     let sys = TestSystem::new();
@@ -81,6 +215,10 @@ fn build_data_uses_plists_and_allocated_bytes_without_following_links() {
     let items = discover(&sys);
     assert_eq!(items.len(), 3);
     let app = find(&items, "App");
+    assert_eq!(
+        value(app, "workspaceStatus"),
+        &FactValue::Text("Not checked".into())
+    );
     assert_eq!(app.path.as_ref(), Some(&folder));
     assert!(app.size.bytes > 0 && !app.size.estimated);
     assert_eq!(app.verdict.level, Level::Safe);
@@ -351,6 +489,10 @@ fn xcode_hash_without_plist_and_changed_age_settings() {
     touch(&sys, &cache, 17);
     let items = discover(&sys);
     assert_eq!(find(&items, "No-plist").verdict.level, Level::Safe);
+    assert_eq!(
+        value(find(&items, "No-plist"), "workspaceStatus"),
+        &FactValue::Text("Unknown".into())
+    );
     let prefs = Settings {
         xcode_derived_days: 20,
         ..Default::default()

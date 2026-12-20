@@ -1,4 +1,4 @@
-use super::{fact, item, offer, old, verdict};
+use super::{derived, fact, item, offer, old, verdict};
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -41,26 +41,6 @@ fn name(path: &Path) -> &str {
         .unwrap_or_default()
 }
 
-fn project(path: &Path) -> Option<String> {
-    // The plist supplies a display name only. The target always comes from read_dir.
-    let info = path.join("info.plist");
-    if fs::symlink_metadata(&info).is_ok_and(|m| m.is_file() && m.len() <= 1024 * 1024)
-        && let Ok(dict) = plist::from_file::<_, plist::Dictionary>(&info)
-        && let Some(workspace) = dict.get("WorkspacePath").and_then(plist::Value::as_string)
-        && let Some(title) = Path::new(workspace)
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .filter(|s| !s.is_empty())
-    {
-        return Some(title.into());
-    }
-    let (title, suffix) = name(path).rsplit_once('-')?;
-    (!title.is_empty()
-        && matches!(suffix.len(), 26 | 28)
-        && suffix.bytes().all(|c| c.is_ascii_lowercase()))
-    .then(|| title.into())
-}
-
 fn version(path: &Path) -> Option<Vec<u32>> {
     // Some versions include a device model before the OS and a build after it.
     let text = name(path).split_once(" (").map_or(name(path), |(s, _)| s);
@@ -89,7 +69,11 @@ fn superseded(path: &Path) -> bool {
 
 /// Use the scanner's allocated size and hard-link rules. A fresh scan just
 /// before execution also catches writes below an unchanged top directory.
-fn measure(path: &Path, mut record: impl FnMut((u64, u64), u64)) -> Option<(String, u64)> {
+fn measure(
+    path: &Path,
+    mut artifacts: Option<&mut derived::Artifacts>,
+    mut record: impl FnMut((u64, u64), u64),
+) -> Option<(String, u64)> {
     if !directory(path) {
         return None;
     }
@@ -105,11 +89,16 @@ fn measure(path: &Path, mut record: impl FnMut((u64, u64), u64)) -> Option<(Stri
     }
     let mut rev = DefaultHasher::new();
     (meta.dev(), meta.ino(), meta.mtime_nsec()).hash(&mut rev);
-    for (_, node) in result.tree.iter() {
+    for (id, node) in result.tree.iter() {
         if node.name.as_ref() == ".git" {
             return None;
         }
+        if let Some(build) = &mut artifacts {
+            build.record(&result.tree, id, node);
+        }
         (
+            result.tree.parent(id),
+            node.kind as u8,
             &node.name,
             node.size,
             node.logical_size,
@@ -126,7 +115,7 @@ fn measure(path: &Path, mut record: impl FnMut((u64, u64), u64)) -> Option<(Stri
 
 pub(super) fn unchanged(i: &Item, path: &Path) -> bool {
     (i.kind != "deviceSupport" || superseded(path))
-        && measure(path, |_, _| {}).is_some_and(|(key, _)| {
+        && measure(path, None, |_, _| {}).is_some_and(|(key, _)| {
             // The revision already includes this tree's full byte count. The
             // displayed share can be smaller if another project owns a link.
             i.id == format!("xcode:{}:{key}", i.kind)
@@ -137,7 +126,7 @@ pub(super) fn discover(ctx: &Context) -> Vec<Item> {
     let mut measured = vec![];
     let now = ctx.sys.now();
     let settings = ctx.settings;
-    let mut add = |path: &Path, kind: &str, title: String, state: &str| {
+    let mut add = |path: &Path, kind: &str, title: String, workspace: Option<&Path>| {
         if !directory(path) {
             return;
         }
@@ -146,7 +135,9 @@ pub(super) fn discover(ctx: &Context) -> Vec<Item> {
             .and_then(|m| m.modified().ok())
             .map(Into::into);
         let mut links = HashMap::new();
-        let (key, size, decision) = match measure(path, |id, size| {
+        let mut artifacts = derived::Artifacts::default();
+        let build = (kind == "derivedData").then_some(&mut artifacts);
+        let (key, size, decision) = match measure(path, build, |id, size| {
             links.insert(id, size);
         }) {
             None => (
@@ -160,18 +151,9 @@ pub(super) fn discover(ctx: &Context) -> Vec<Item> {
             ),
             Some((key, bytes)) => {
                 let decision = match kind {
-                    "derivedData" if old(now, modified, settings.xcode_derived_days) => verdict(
-                        Level::Safe,
-                        "oldBuild",
-                        format!(
-                            "Rebuildable data. Folder unchanged for at least {} days.",
-                            settings.xcode_derived_days
-                        ),
-                    ),
-                    "derivedData" => verdict(
-                        Level::Review,
-                        "recentBuild",
-                        "Recently modified or unknown age. Close Xcode before cleaning.",
+                    "derivedData" => artifacts.decision(
+                        old(now, modified, settings.xcode_derived_days),
+                        settings.xcode_derived_days,
                     ),
                     "archive" if old(now, modified, settings.xcode_archive_days) => verdict(
                         Level::Review,
@@ -204,7 +186,17 @@ pub(super) fn discover(ctx: &Context) -> Vec<Item> {
         };
         let mut i = item(kind, &key, title, size, modified, decision);
         i.path = Some(path.into());
-        i.facts.push(fact("state", "Status", state));
+        if kind == "derivedData" {
+            derived::identify(ctx, &mut i, workspace);
+            artifacts.describe(&mut i);
+        } else {
+            let state = match kind {
+                "archive" => "Release archive",
+                "deviceSupport" => "Device support",
+                _ => "Shared",
+            };
+            i.facts.push(fact("state", "Status", state));
+        }
         measured.push((i, links));
     };
     let developer = ctx.home.join("Library/Developer");
@@ -212,11 +204,11 @@ pub(super) fn discover(ctx: &Context) -> Vec<Item> {
     for path in children(&root.join("DerivedData")) {
         match name(&path) {
             "ModuleCache.noindex" | "CompilationCache.noindex" | "SDKStatCaches.noindex" => {
-                add(&path, "xcodeCache", name(&path).into(), "Shared")
+                add(&path, "xcodeCache", name(&path).into(), None)
             }
             _ => {
-                if let Some(title) = project(&path) {
-                    add(&path, "derivedData", title, "Build data")
+                if let Some((title, workspace)) = derived::project(&path) {
+                    add(&path, "derivedData", title, workspace.as_deref())
                 }
             }
         }
@@ -231,7 +223,7 @@ pub(super) fn discover(ctx: &Context) -> Vec<Item> {
         };
         for path in entries {
             if let Some(title) = name(&path).strip_suffix(".xcarchive") {
-                add(&path, "archive", title.into(), "Release archive")
+                add(&path, "archive", title.into(), None)
             }
         }
     }
@@ -241,7 +233,7 @@ pub(super) fn discover(ctx: &Context) -> Vec<Item> {
                 &path,
                 "deviceSupport",
                 format!("{platform} {}", name(&path)),
-                "Device support",
+                None,
             )
         }
     }
@@ -253,12 +245,7 @@ pub(super) fn discover(ctx: &Context) -> Vec<Item> {
         ("Xcode/UserData/Previews/Caches", "Preview caches"),
         ("CoreSimulator/Caches", "CoreSimulator caches"),
     ] {
-        add(
-            &developer.join(relative),
-            "xcodeCache",
-            title.into(),
-            "Shared",
-        )
+        add(&developer.join(relative), "xcodeCache", title.into(), None)
     }
     // A folder may share object files with another build or archive.
     // The scanner already counted each inode once within each folder.
@@ -275,7 +262,12 @@ pub(super) fn discover(ctx: &Context) -> Vec<Item> {
                 }
             }
             let bytes = i.size.bytes;
-            offer(&mut i, "delete", "Delete folder", bytes);
+            let label = if i.kind == "derivedData" {
+                derived::delete_label(&i)
+            } else {
+                "Delete folder".into()
+            };
+            offer(&mut i, "delete", &label, bytes);
             i
         })
         .collect()
