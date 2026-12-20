@@ -1,8 +1,6 @@
 //! `storage-monitor modules`: the cleanup modules of this build, and what one of them finds.
 //!
-//! Both subcommands only look. Cleaning from the command line is `storage-monitor clean`,
-//! which arrives with the first real module (phase 3). The one write either can cause is the
-//! demo module's first discovery, which seeds its sandbox in the data dir.
+//! The clean command shares discovery and the guarded cleanup engine with the desktop.
 
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -105,10 +103,18 @@ pub fn list(json: bool) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-pub fn run(id: &str, json: bool) -> Result<ExitCode, String> {
+pub fn run(id: &str, json: bool, root: Option<PathBuf>) -> Result<ExitCode, String> {
     let modules = registry();
     let module = find(&modules, id)?;
-    let places = Places::of_this_machine()?;
+    let mut places = Places::of_this_machine()?;
+    if let Some(root) = root {
+        if !root.is_dir() {
+            return Err(format!("{} is not a directory", root.display()));
+        }
+        places.home = root.canonicalize().map_err(|e| e.to_string())?;
+        places.settings.folders.clear();
+        places.settings.default_root = None;
+    }
     let sys = RealSystem;
     let ctx = places.context(&sys);
     if let Availability::Unavailable { reason } = module.availability(&ctx) {
@@ -187,4 +193,81 @@ fn print<T: Serialize>(
         Err(err) => quiet_on_broken_pipe(err),
     }
     .map_err(|err| err.to_string())
+}
+
+/// Plans carry ids only. Rebuild all items and commands from the installed modules
+/// and stop before execution if any entry is blocked or lacks acknowledgement.
+pub fn clean(
+    plan: &std::path::Path,
+    mode: storage_monitor_core::action::Mode,
+    yes: bool,
+    acknowledged: bool,
+) -> Result<ExitCode, String> {
+    use storage_monitor_core::{
+        action::{ActionLog, EntryResult, EntryStatus, Limits},
+        cleanup::{self, Held, Request},
+    };
+    let bytes = std::fs::read(plan).map_err(|e| format!("Cannot read {}. {e}", plan.display()))?;
+    let requests: Vec<Request> =
+        serde_json::from_slice(&bytes).map_err(|e| format!("Invalid cleanup plan. {e}"))?;
+    if requests.is_empty() {
+        return Err("The cleanup plan is empty.".into());
+    }
+    let places = Places::of_this_machine()?;
+    let sys = RealSystem;
+    let ctx = places.context(&sys);
+    let modules = registry();
+    let mut found = std::collections::BTreeMap::new();
+    for request in &requests {
+        let (id, _) = request
+            .item
+            .split_once(':')
+            .ok_or("Expected a module-prefixed item id.")?;
+        if found.contains_key(id) {
+            continue;
+        }
+        let module = find(&modules, id)?;
+        if let Availability::Unavailable { reason } = module.availability(&ctx) {
+            return Err(reason);
+        }
+        let items = module.discover(&ctx).map_err(|e| e.to_string())?;
+        found.insert(id, (module, items));
+    }
+    let held = Held::new(
+        found
+            .values()
+            .map(|(module, items)| (*module, items.as_slice())),
+    );
+    let limits = Limits::for_roots(&places.home, &places.settings.folders);
+    let preview = cleanup::preview(&requests, &held, &limits, &sys, mode);
+    let blocked = preview
+        .entries
+        .iter()
+        .any(|e| e.status != EntryStatus::Ready);
+    if !yes || blocked {
+        print(true, &preview, |_| Ok(()))?;
+        return Ok(if blocked {
+            ExitCode::FAILURE
+        } else {
+            ExitCode::SUCCESS
+        });
+    }
+    if !acknowledged && preview.entries.iter().any(|e| !e.reversible) {
+        return Err("Irreversible steps require --acknowledge-permanent as well as --yes.".into());
+    }
+    let outcome = cleanup::execute(&requests, &held, &limits, &sys, mode, &mut |_| {});
+    let recorded = ActionLog::new(paths::actions_log()).append_cleanup(&outcome);
+    print(true, &outcome, |_| Ok(()))?;
+    recorded.map_err(|e| format!("Cleanup ran but the action log could not be saved. {e}"))?;
+    Ok(
+        if outcome
+            .entries
+            .iter()
+            .all(|e| matches!(e.result, EntryResult::Removed { .. }))
+        {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        },
+    )
 }

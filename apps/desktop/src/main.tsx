@@ -9,7 +9,7 @@ import './index.css';
 // dynamic import keeps the mock and its fixture out of the production bundle.
 if (import.meta.env.VITE_MOCK_IPC === '1') {
   const { installIpcMock } = await import('./mocks/ipc');
-  installIpcMock();
+  installIpcMock(true);
 }
 
 const queryClient = createQueryClient();

@@ -135,7 +135,7 @@ impl Fact {
 
 /// A value the screen knows how to draw. Adjacently tagged — `{ "type": "bytes", "value":
 /// 10 }` — because serde's internal tagging refuses a newtype variant that does not hold a
-/// map, and every variant here holds a scalar.
+/// map. Most variants here hold scalars.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "camelCase")]
 pub enum FactValue {
@@ -147,6 +147,10 @@ pub enum FactValue {
     Flag(bool),
     /// Drawn with "Reveal in Finder".
     Path(PathBuf),
+    Link {
+        label: String,
+        url: String,
+    },
 }
 
 /// Something that can be done with an item. What it does is not here: the module plans the

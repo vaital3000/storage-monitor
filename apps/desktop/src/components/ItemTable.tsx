@@ -2,9 +2,12 @@ import { memo, useCallback, useLayoutEffect, useRef, type KeyboardEvent } from '
 import { countLabel, formatStampDate } from '../lib/format';
 import type { Item } from '../lib/ipc';
 import { itemSize } from '../lib/items';
+import { describeFact } from '../lib/facts';
 import VerdictBadge from './VerdictBadge';
 
+type Columns = readonly { key: string; label: string }[];
 interface ItemTableProps {
+  columns?: Columns;
   /** The rows to show, in the order to show them: largest first. */
   items: readonly Item[];
   /** How many items the modules hold in all, which can be more than the rows handed over. */
@@ -23,6 +26,7 @@ const CELL = 'px-2 py-1.5';
 const NUMERIC = `${CELL} text-right whitespace-nowrap tabular-nums`;
 
 interface RowProps {
+  columns?: Columns;
   item: Item;
   module: string;
   selected: boolean;
@@ -33,13 +37,21 @@ interface RowProps {
 
 // Memoized like the Explorer's rows, for the same reason: a tick changes one row, and every
 // prop here is a value or a handler that outlives the render.
-const Row = memo(function Row({ item, module, selected, focused, onToggle, onFocus }: RowProps) {
+const Row = memo(function Row({
+  item,
+  module,
+  selected,
+  focused,
+  onToggle,
+  onFocus,
+  columns,
+}: RowProps) {
   const onKeyDown = (event: KeyboardEvent<HTMLTableRowElement>) => {
     // Space ticks the row, as in the Explorer; Enter shows it in the detail panel, which is
     // what a click does. Neither scrolls the table.
     if (event.key === ' ') {
       event.preventDefault();
-      onToggle(item.id, false);
+      if (item.actions.length) onToggle(item.id, false);
     } else if (event.key === 'Enter') {
       event.preventDefault();
       onFocus(item.id);
@@ -67,6 +79,7 @@ const Row = memo(function Row({ item, module, selected, focused, onToggle, onFoc
           type="checkbox"
           aria-label={`Select ${item.title}`}
           checked={selected}
+          disabled={item.actions.length === 0}
           onChange={(event) =>
             onToggle(item.id, event.nativeEvent instanceof MouseEvent && event.nativeEvent.shiftKey)
           }
@@ -92,9 +105,29 @@ const Row = memo(function Row({ item, module, selected, focused, onToggle, onFoc
         <VerdictBadge level={item.verdict.level} />
       </td>
       <td className={NUMERIC}>{itemSize(item)}</td>
-      <td className={`${NUMERIC} text-muted`}>
-        {item.lastUsed === null ? '—' : formatStampDate(item.lastUsed)}
-      </td>
+      {columns ? (
+        columns.map(({ key }) => {
+          const fact = item.facts.find((f) => f.key === key);
+          const value = fact ? describeFact(fact.value) : '—';
+          return (
+            <td
+              key={key}
+              title={value}
+              className={
+                CELL +
+                ' truncate text-right text-sm ' +
+                (fact?.value.type === 'link' ? 'text-blue-600 dark:text-blue-400' : 'text-muted')
+              }
+            >
+              {value}
+            </td>
+          );
+        })
+      ) : (
+        <td className={`${NUMERIC} text-muted`}>
+          {item.lastUsed === null ? '—' : formatStampDate(item.lastUsed)}
+        </td>
+      )}
     </tr>
   );
 });
@@ -117,6 +150,7 @@ function report(
  */
 export default function ItemTable({
   items,
+  columns,
   total,
   moduleNames,
   selection,
@@ -141,7 +175,7 @@ export default function ItemTable({
     const next = new Set(selection);
     if (extend && from !== -1 && to !== -1) {
       for (let i = Math.min(from, to); i <= Math.max(from, to); i += 1) {
-        next.add(items[i].id);
+        if (items[i].actions.length) next.add(items[i].id);
       }
     } else if (next.has(id)) {
       next.delete(id);
@@ -151,9 +185,10 @@ export default function ItemTable({
     report(selection, next, onSelectionChange);
   }, []);
 
-  const ticked = items.filter((item) => selection.has(item.id)).length;
-  const all = ticked > 0 && ticked === items.length;
-  const some = ticked > 0 && ticked < items.length;
+  const selectable = items.filter((item) => item.actions.length);
+  const ticked = selectable.filter((item) => selection.has(item.id)).length;
+  const all = ticked > 0 && ticked === selectable.length;
+  const some = ticked > 0 && ticked < selectable.length;
 
   const onBodyKeyDown = (event: KeyboardEvent<HTMLTableSectionElement>) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
@@ -168,7 +203,12 @@ export default function ItemTable({
 
   const header = `${CELL} font-medium text-muted`;
   return (
-    <div className="overflow-hidden rounded-lg border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
+    <div
+      className={
+        (columns ? 'min-w-[630px] ' : '') +
+        'overflow-hidden rounded-lg border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900'
+      }
+    >
       <table className="w-full table-fixed border-collapse text-base">
         <thead className="bg-neutral-50 text-sm dark:bg-neutral-800/60">
           <tr>
@@ -177,13 +217,14 @@ export default function ItemTable({
                 type="checkbox"
                 aria-label={total > items.length ? 'Select all shown' : 'Select all'}
                 checked={all}
+                disabled={selectable.length === 0}
                 ref={(box) => {
                   if (box !== null) box.indeterminate = some;
                 }}
                 onChange={() =>
                   report(
                     selection,
-                    all ? new Set() : new Set(items.map((item) => item.id)),
+                    all ? new Set() : new Set(selectable.map((item) => item.id)),
                     onSelectionChange,
                   )
                 }
@@ -199,15 +240,24 @@ export default function ItemTable({
             <th scope="col" className={`w-24 ${header} text-right`}>
               Size
             </th>
-            <th scope="col" className={`w-28 ${header} text-right`}>
-              Last used
-            </th>
+            {columns ? (
+              columns.map(({ key, label }) => (
+                <th key={key} scope="col" className={header + ' w-32 text-right'}>
+                  {label}
+                </th>
+              ))
+            ) : (
+              <th scope="col" className={`w-28 ${header} text-right`}>
+                Last used
+              </th>
+            )}
           </tr>
         </thead>
         {items.length > 0 ? (
           <tbody data-testid="item-rows" onKeyDown={onBodyKeyDown}>
             {items.map((item) => (
               <Row
+                columns={columns}
                 key={item.id}
                 item={item}
                 module={moduleNames.get(item.module) ?? item.module}

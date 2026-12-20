@@ -4,6 +4,7 @@ import Button from '../components/Button';
 import ConfirmDeleteDialog, { type BatchStatus } from '../components/ConfirmDeleteDialog';
 import ItemDetail from '../components/ItemDetail';
 import ItemTable from '../components/ItemTable';
+import ModulePage from './ModulePage';
 import ModuleStrip from '../components/ModuleStrip';
 import { useSettings } from '../hooks/useSettings';
 import { useModules } from '../hooks/useModules';
@@ -130,6 +131,7 @@ export default function CleanupPage() {
   const running = useRef(false);
 
   const views = useMemo(() => modules.data ?? [], [modules.data]);
+  const active = views.find((view) => view.id === module && view.presentation);
   const names = useMemo(() => new Map(views.map((view) => [view.id, view.name])), [views]);
   const all = useMemo(() => items.data?.items ?? [], [items.data]);
   const visible = useMemo(() => filtered(all, levels, module), [all, levels, module]);
@@ -265,8 +267,36 @@ export default function CleanupPage() {
   return (
     <section className="flex h-full min-h-0 flex-col gap-3 p-4" aria-label="Cleanup">
       <header className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">Cleanup</h2>
-        <ModuleStrip modules={views} onRefresh={(ids) => void refresh(ids)} />
+        {active ? (
+          <div className="flex items-center gap-3">
+            <Button onClick={() => changeFilters(levels, ALL_MODULES)}>All modules</Button>
+            <h2 className="text-lg font-semibold">{active.name}</h2>
+            <span className="text-sm text-muted">
+              {formatBytes(active.totalBytes)} total · {formatBytes(active.safeBytes)} safe
+            </span>
+            <Button
+              className="ml-auto"
+              onClick={() => void refresh([active.id])}
+              disabled={active.status === 'discovering'}
+            >
+              {active.status === 'discovering' ? 'Discovering…' : 'Refresh'}
+            </Button>
+          </div>
+        ) : (
+          <>
+            <h2 className="text-lg font-semibold">Cleanup</h2>
+            <ModuleStrip
+              modules={views}
+              onOpen={(id) => changeFilters(levels, id)}
+              onRefresh={(ids) => void refresh(ids)}
+            />
+          </>
+        )}
+        {active?.reason && (
+          <p role="alert" className="text-sm text-amber-700">
+            {active.reason}
+          </p>
+        )}
       </header>
 
       <div className="flex flex-wrap items-center gap-2" data-testid="filters">
@@ -287,7 +317,7 @@ export default function CleanupPage() {
             </button>
           ))}
         </div>
-        {views.length > 1 && (
+        {!active && views.length > 1 && (
           <label className="flex items-center gap-1.5 text-sm">
             Module
             <select
@@ -326,19 +356,33 @@ export default function CleanupPage() {
       ) : (
         <div className="flex min-h-0 flex-1 gap-3">
           <div className="min-w-0 flex-1 overflow-auto">
-            <ItemTable
-              items={visible}
-              total={items.data.total}
-              moduleNames={names}
-              selection={ticked}
-              onSelectionChange={setSelection}
-              focused={focusedItem?.id ?? null}
-              onFocus={setFocused}
-            />
+            {active?.presentation ? (
+              <ModulePage
+                layout={active.presentation}
+                items={visible}
+                total={active.itemCount}
+                moduleNames={names}
+                selection={ticked}
+                onSelectionChange={setSelection}
+                focused={focusedItem?.id ?? null}
+                onFocus={setFocused}
+              />
+            ) : (
+              <ItemTable
+                items={visible}
+                total={items.data.total}
+                moduleNames={names}
+                selection={ticked}
+                onSelectionChange={setSelection}
+                focused={focusedItem?.id ?? null}
+                onFocus={setFocused}
+              />
+            )}
           </div>
           {focusedItem !== null && (
             <aside className="w-72 shrink-0 overflow-auto">
               <ItemDetail
+                key={focusedItem.id}
                 item={focusedItem}
                 moduleName={names.get(focusedItem.module) ?? focusedItem.module}
                 choice={choiceFor(focusedItem, choices)}

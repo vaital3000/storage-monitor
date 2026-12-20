@@ -100,7 +100,48 @@ function kindsOf(steps: readonly MockStep[]): Array<'delete' | StepEffect> {
 }
 
 /** `plan` of the demo module: two steps against one for a folder, `rm` for an object. */
-function planDemo(item: Item, action: ActionSpec, mode: DeletionMode): MockStep[] {
+function planItem(
+  item: Item,
+  action: ActionSpec,
+  mode: DeletionMode,
+  options: readonly string[],
+): MockStep[] {
+  if (item.module === 'git-worktrees' && item.path) {
+    const repo = item.facts.find((f) => f.key === 'repository')?.value;
+    if (repo?.type !== 'path') return [];
+    const git = [
+      'git',
+      '--no-optional-locks',
+      '-c',
+      'core.fsmonitor=false',
+      '-c',
+      'core.hooksPath=/dev/null',
+      '-C',
+      repo.value,
+    ];
+    const target: Target = { kind: 'dir', path: item.path };
+    const steps: MockStep[] =
+      mode === 'trash'
+        ? [
+            { step: 'delete', target },
+            { step: 'run', argv: [...git, 'worktree', 'prune'], effect: 'housekeeping' },
+          ]
+        : [
+            {
+              step: 'run',
+              argv: [...git, 'worktree', 'remove', '--force', '--', item.path],
+              target,
+              effect: 'removes',
+            },
+          ];
+    if (options.includes('deleteBranch'))
+      steps.push({
+        step: 'run',
+        argv: [...git, 'branch', '-D', '--', item.title],
+        effect: 'destroys',
+      });
+    return steps;
+  }
   if (item.path === null) {
     return [];
   }
@@ -136,7 +177,10 @@ function onDisk(target: Target, held: ReadonlyMap<string, Item>): boolean {
   if (target.path === DEMO_SANDBOX || target.path.startsWith(`${DEMO_SANDBOX}/`)) {
     return [...held.values()].some((item) => item.path === target.path);
   }
-  return fixtureEntry(target.path) !== undefined;
+  return (
+    fixtureEntry(target.path) !== undefined ||
+    [...held.values()].some((item) => item.module === 'git-worktrees' && item.path === target.path)
+  );
 }
 
 /** One request, planned and checked. */
@@ -177,7 +221,7 @@ function planAll(
       return entry;
     }
     // 4. The module plans; an empty plan would be reported as done having done nothing.
-    entry.steps = planDemo(screened.item, screened.action, mode);
+    entry.steps = planItem(screened.item, screened.action, mode, request.options);
     if (entry.steps.length === 0) {
       entry.status = { state: 'blocked', reason: 'malformed' };
       return entry;

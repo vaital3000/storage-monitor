@@ -17,6 +17,7 @@ import {
   type ModuleView,
   type Verdict,
 } from '../lib/ipc';
+import { WORKTREES, layout, worktrees } from './worktrees';
 import { FIXTURE_ROOT } from './fixtures';
 
 /** The demo's sandbox: the app's data dir inside the fixture's home, as the app keeps it. */
@@ -199,6 +200,10 @@ let discoveryDelayMs = 150;
 let sandbox = new Set(SEED.map((seed) => seed.name));
 /** Whether the registry holds the demo — false stands for a release build. */
 let registered = true;
+let withWorktrees = false;
+let lookup = false;
+let worktreeDays = 30;
+const removedWorktrees = new Set<string>();
 /** What the next discoveries of a module fail with, by module id. */
 const failures = new Map<string, string>();
 /** Why a module is unavailable, by module id. */
@@ -220,6 +225,20 @@ function freshModules(): MockModule[] {
       discoveredAt: null,
       generation: 0,
     },
+    ...(withWorktrees
+      ? [
+          {
+            id: WORKTREES,
+            name: 'Git Worktrees',
+            description: 'Linked checkouts, their local changes and pull requests.',
+            status: 'idle' as const,
+            reason: null,
+            items: null,
+            discoveredAt: null,
+            generation: 0,
+          },
+        ]
+      : []),
   ];
 }
 
@@ -244,6 +263,7 @@ function viewOf(module: MockModule): ModuleView {
   const items = module.items ?? [];
   return {
     id: module.id,
+    ...(module.id === WORKTREES ? { presentation: layout } : {}),
     name: module.name,
     description: module.description,
     status: module.status,
@@ -311,7 +331,10 @@ function finish(module: MockModule, generation: number): void {
   } else {
     module.status = 'ready';
     module.reason = null;
-    module.items = discoverDemo();
+    module.items =
+      module.id === WORKTREES
+        ? worktrees(lookup, worktreeDays).filter((item) => !removedWorktrees.has(item.id))
+        : discoverDemo();
     module.discoveredAt = new Date(SEEDED_AT).toISOString();
   }
   publish(MODULES_STATE_EVENT, viewOf(module));
@@ -343,6 +366,7 @@ export function mockCleanupItems(limit: number): { items: Item[]; total: number 
 export function forgetItems(itemIds: readonly string[]): void {
   for (const id of itemIds) {
     const [module, name] = id.split(':', 2);
+    if (module === WORKTREES) removedWorktrees.add(id);
     if (module === 'demo' && name !== undefined) {
       sandbox.delete(name);
     }
@@ -387,13 +411,19 @@ export function setMockModuleUnavailable(id: string, reason: string | null): voi
   else unavailable.set(id, reason);
 }
 
-export function applyModuleSettings(days: number): void {
+export function applyModuleSettings(days: number, gitDays: number, checkPRs: boolean): void {
+  worktreeDays = gitDays;
+  lookup = checkPRs;
   staleAfterDays = days;
   modules = freshModules();
 }
 
 /** Every module idle again, the sandbox whole, no failures, no pending discovery. */
-export function resetMockModules(): void {
+export function resetMockModules(includeWorktrees = false): void {
+  withWorktrees = includeWorktrees;
+  worktreeDays = 30;
+  lookup = false;
+  removedWorktrees.clear();
   staleAfterDays = 30;
   for (const timer of timers) {
     clearTimeout(timer);

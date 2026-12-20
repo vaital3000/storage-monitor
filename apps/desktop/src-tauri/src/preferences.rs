@@ -95,7 +95,10 @@ pub fn settings_save(
     let scope_changed = settings.folders != previous.folders
         || settings.default_root != previous.default_root
         || settings.exclusions != previous.exclusions;
-    let rediscover = scope_changed || settings.demo_stale_days != previous.demo_stale_days;
+    let rediscover = scope_changed
+        || settings.demo_stale_days != previous.demo_stale_days
+        || settings.worktree_stale_days != previous.worktree_stale_days
+        || settings.github_pr_lookup != previous.github_pr_lookup;
     if scope_changed && manager.status().state == ScanState::Running {
         return Err(
             "Wait for the scan to finish before changing scan folders or exclusions.".into(),

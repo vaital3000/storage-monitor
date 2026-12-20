@@ -354,6 +354,7 @@ fn view(module: &dyn Module, slot: &Slot) -> ModuleView {
         Status::Failed(message) => (ModuleStatus::Failed, Some(message.clone())),
     };
     ModuleView {
+        presentation: module.presentation(),
         id: descriptor.id.to_owned(),
         name: descriptor.name.to_owned(),
         description: descriptor.description.to_owned(),

@@ -312,6 +312,7 @@ export type FactValue =
   | { type: 'count'; value: number }
   | { type: 'date'; value: string }
   | { type: 'flag'; value: boolean }
+  | { type: 'link'; value: { label: string; url: string } }
   | { type: 'path'; value: string };
 
 export interface Fact {
@@ -368,7 +369,14 @@ export const MODULE_STATUSES = ['idle', 'discovering', 'ready', 'unavailable', '
 
 export type ModuleStatus = (typeof MODULE_STATUSES)[number];
 
+export interface Presentation {
+  groupBy: string | null;
+  columns: string[];
+  sections: string[];
+}
+
 export interface ModuleView {
+  presentation?: Presentation;
   id: string;
   name: string;
   description: string;
@@ -490,6 +498,8 @@ export interface Settings {
   exclusions: string[];
   deletionMode: DeletionMode;
   demoStaleDays: number;
+  worktreeStaleDays: number;
+  githubPrLookup: boolean;
 }
 
 export interface SettingsView {
@@ -504,6 +514,8 @@ export const DEFAULT_SETTINGS: Settings = {
   exclusions: [],
   deletionMode: 'trash',
   demoStaleDays: 30,
+  worktreeStaleDays: 30,
+  githubPrLookup: false,
 };
 
 export function settingsGet(): Promise<SettingsView> {
@@ -575,6 +587,11 @@ export function actionRun(paths: string[], mode: DeletionMode): Promise<BatchRes
  */
 export function activityLog(limit?: number): Promise<LogTail> {
   return invoke<LogTail>('activity_log', { limit });
+}
+
+/** Open a link from a discovered item. The backend resolves the URL. */
+export function openItemLink(item: string, key: string): Promise<void> {
+  return invoke<void>('open_item_link', { item, key });
 }
 
 /** The cleanup modules of this build, where each stands and what it holds. */

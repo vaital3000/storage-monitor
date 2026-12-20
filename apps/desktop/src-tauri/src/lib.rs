@@ -49,6 +49,7 @@ macro_rules! every_command {
             commands::action_run,
             commands::activity_log,
             commands::modules_list,
+            commands::open_item_link,
             commands::modules_refresh,
             commands::cleanup_items,
             commands::cleanup_preview,
@@ -346,6 +347,10 @@ mod tests {
 
         // The cleanup commands, over a registry with nothing in it: the same smallest true
         // answers, and a batch of no requests, which runs nothing and records nothing.
+        assert_eq!(
+            ipc.err("open_item_link", json!({"item":"absent","key":"pr"})),
+            "Link is unavailable"
+        );
         assert_eq!(ipc.ok("modules_list", json!({})), json!([]));
         assert_eq!(ipc.ok("modules_refresh", json!({})), json!([]));
         assert_eq!(

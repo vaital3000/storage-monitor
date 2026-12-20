@@ -179,7 +179,17 @@ pub fn execute(
         });
         let ran = match planned.status {
             EntryStatus::Blocked(reason) => Ran::refused(reason),
-            EntryStatus::Ready => run_steps(planned, mode, limits, sys),
+            EntryStatus::Ready => {
+                let (module, item) = held.get(&planned.item_id).expect("ready items are held");
+                match module.revalidate(item, sys) {
+                    Ok(()) => run_steps(planned, mode, limits, sys),
+                    Err(message) => Ran {
+                        result: EntryResult::Failed { message },
+                        targets: Vec::new(),
+                        commands: Vec::new(),
+                    },
+                }
+            }
         };
         if let EntryResult::Removed { bytes } = ran.result {
             freed_bytes = freed_bytes.saturating_add(bytes);
@@ -309,6 +319,12 @@ fn plan_one(
             return planned;
         }
     };
+    if let Some(path) = screened.module.metadata_path(screened.item) {
+        if let Err(reason) = limits.check(&path) {
+            planned.status = EntryStatus::Blocked(reason);
+            return planned;
+        }
+    }
     // 4. The module plans. An empty plan would be reported as done having done nothing.
     planned.steps = screened
         .module

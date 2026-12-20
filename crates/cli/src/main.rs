@@ -50,6 +50,20 @@ enum Command {
         #[arg(long, default_value_t = storage_monitor_core::snapshot::DEFAULT_FILE_THRESHOLD)]
         threshold: u64,
     },
+    /// Preview a JSON cleanup plan. Execution requires --yes.
+    Clean {
+        /// File containing an array of item, action and optional option ids
+        #[arg(long)]
+        plan: PathBuf,
+        #[arg(long, default_value = "trash", value_parser = ["trash", "permanent"])]
+        mode: String,
+        /// Run the batch only if every entry passes the preview
+        #[arg(long)]
+        yes: bool,
+        /// Explicitly allow steps that cannot be undone, including branch deletion
+        #[arg(long, requires = "yes")]
+        acknowledge_permanent: bool,
+    },
     /// The cleanup modules of this build
     Modules {
         #[command(subcommand)]
@@ -69,6 +83,9 @@ enum ModulesCommand {
     Run {
         /// The module's id, as `modules list` shows it
         id: String,
+        /// Restrict discovery to a single folder for this invocation
+        #[arg(long)]
+        root: Option<PathBuf>,
         /// Print as JSON
         #[arg(long)]
         json: bool,
@@ -94,9 +111,27 @@ fn main() -> ExitCode {
             save,
             threshold,
         }),
+        Command::Clean {
+            plan,
+            mode,
+            yes,
+            acknowledge_permanent,
+        } => {
+            use storage_monitor_core::action::Mode;
+            modules_cmd::clean(
+                &plan,
+                if mode == "trash" {
+                    Mode::Trash
+                } else {
+                    Mode::Permanent
+                },
+                yes,
+                acknowledge_permanent,
+            )
+        }
         Command::Modules { command } => match command {
             ModulesCommand::List { json } => modules_cmd::list(json),
-            ModulesCommand::Run { id, json } => modules_cmd::run(&id, json),
+            ModulesCommand::Run { id, json, root } => modules_cmd::run(&id, json, root),
         },
     };
     match result {

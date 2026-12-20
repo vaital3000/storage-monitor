@@ -23,6 +23,15 @@ pub use step::{Command, Effect, Step, Target, command_line};
 /// hung daemon does not leave the Cleanup screen saying "Discovering…" for ever.
 pub const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// The generic module page reads facts by key. Sections list the kinds in display order.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Presentation {
+    pub group_by: Option<String>,
+    pub columns: Vec<String>,
+    pub sections: Vec<String>,
+}
+
 /// A cleanup module.
 ///
 /// Synchronous (ADR 0008): the core is synchronous throughout and the CLI has no async
@@ -30,6 +39,21 @@ pub const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(60);
 /// module on a thread of its own instead.
 pub trait Module: Send + Sync {
     fn descriptor(&self) -> Descriptor;
+
+    fn presentation(&self) -> Option<Presentation> {
+        None
+    }
+
+    /// Additional metadata modified by tool commands, subject to the same scope as deletions.
+    fn metadata_path(&self, _item: &Item) -> Option<PathBuf> {
+        None
+    }
+
+    /// A final read just before execution. Refuse a stale item even if the directory
+    /// itself still exists and has the expected kind.
+    fn revalidate(&self, _item: &Item, _sys: &dyn System) -> Result<(), String> {
+        Ok(())
+    }
 
     /// Whether the module can work on this machine at all: its tools are there, its daemon
     /// answers. Cheap, and asked before every discovery.
@@ -87,8 +111,12 @@ impl Context<'_> {
     /// missing tool as an error that names it. A non-zero exit is an [`Output`] like any
     /// other; [`Context::run_ok`] is the one that minds.
     pub fn run(&self, command: &Command) -> Result<Output, ModuleError> {
-        let program = self
-            .sys
+        Self::read(self.sys, command)
+    }
+
+    /// Identical tool lookup and deadline for discovery and the final read.
+    pub fn read(sys: &dyn System, command: &Command) -> Result<Output, ModuleError> {
+        let program = sys
             .locate(&command.tool)
             .ok_or_else(|| ModuleError::ToolMissing(command.tool.clone()))?;
         let invocation = Invocation {
@@ -98,7 +126,7 @@ impl Context<'_> {
             env: command.env.clone(),
             timeout: DISCOVERY_TIMEOUT,
         };
-        Ok(self.sys.run(&invocation)?)
+        Ok(sys.run(&invocation)?)
     }
 
     /// [`Context::run`], with anything but exit 0 turned into an error that carries the

@@ -29,6 +29,7 @@ crates/core/              Rust library: all logic lives here (scanner, snapshots
   src/paths.rs            data dir (STORAGE_MONITOR_DATA_DIR), snapshots dir, actions log, home dir
 crates/modules/           Cleanup modules; clippy.toml refuses the std calls that delete or spawn
   demo/                   the demo module: a sandbox in the data dir, debug builds only
+  git-worktrees/          discovery, GitHub lookup, verdicts and cleanup plans for linked checkouts
   registry/               storage-monitor-modules: the one list the CLI and the desktop read
   <id>/                   one crate per module (docs/modules/README.md)
 crates/cli/               `storage-monitor` binary, thin wrapper over core, JSON output
@@ -51,13 +52,14 @@ apps/desktop/src/         React UI. Backend calls only through src/lib/ipc.ts
   hooks/                  useScan: the scan state machine fed by scan:progress and scan:done;
                           useModules: the modules and their items, kept by modules:state
                           useSettings: saved scan folders, filters, deletion and module preferences
-  pages/                  ExplorerPage, CleanupPage, ActivityPage, SettingsPage and PlaceholderPage
+  pages/                  ExplorerPage, CleanupPage, ModulePage, ActivityPage, SettingsPage, PlaceholderPage
   components/             app shell, NodeTable, Treemap (ECharts), Breadcrumbs, ScanProgress,
                           ItemTable, ItemDetail, ModuleStrip, VerdictBadge,
                           ConfirmDeleteDialog (the one door to a deletion, for both screens)
   mocks/                  IPC mock and the /Users/demo fixture (unit tests, e2e, `just dev-web`)
     ipc.ts                the commands; fixtures.ts the scanned tree
     actions.ts            mirrors core's action/{guards,engine}.rs; actionLog.ts its log.rs
+    worktrees.ts          worktree items, presentation and pull requests in mock mode
     modules.ts            the demo module's items and the module manager; cleanup.ts mirrors
                           core's cleanup/ and the desktop's cleanup.rs
   test/                   Vitest setup, render helper with a QueryClient, ECharts stand-in
@@ -77,6 +79,7 @@ imports Tauri. The UI never calls `invoke` outside `src/lib/ipc.ts`.
 Prerequisites: Rust stable (see `rust-toolchain.toml`), Node 22+, pnpm 10, `just` (`brew install just`).
 
 ```
+just fixtures record  refresh the public GitHub CLI fixture (requires authenticated gh)
 just setup      install JS deps and the Playwright browser
 just dev        run the desktop app
 just dev-web    run the UI in a browser with mocked IPC (fastest UI loop): the Explorer over the fixture
@@ -92,8 +95,11 @@ Rust ignores `rust-toolchain.toml`), run `just clippy-ci` (Docker) before pushin
 
 CLI: `cargo run -q -p storage-monitor-cli -- scan [ROOT] --json [--save]`
 (defaults: the home folder, `--depth 2`, `--top 20`, `--threshold` 10 MiB);
-`... -- modules list [--json]` and `... -- modules run <id> [--json]` (the demo module in
-a debug build; a release build ships none).
+`... -- modules list [--json]` and `... -- modules run <id> [--root PATH] [--json]`.
+Git Worktrees ships in all builds. Demo ships in debug builds.
+`... -- clean --plan plan.json` previews a JSON array of requests. Execution requires
+`--yes` and every irreversible step requires `--acknowledge-permanent` too.
+See [Git Worktrees](docs/modules/git-worktrees.md) for examples.
 Rust tests for a single crate: `cargo test -p storage-monitor-core`.
 One vitest file: `pnpm --filter @storage-monitor/desktop test src/App.test.tsx`.
 
@@ -150,7 +156,7 @@ exact bytes and every old line reads.
   `TestSystem::replay`); tests must pass on Linux. How to write one:
   `docs/modules/README.md`.
 - UI changes: add or update a Playwright test and attach the `explorer.png`
-  (and `home.png`, and `cleanup.png` for Cleanup or `settings.png` for Settings) screenshots that
+  (and `home.png`, and `cleanup.png` for Cleanup, `worktrees.png` for Git or `settings.png` for Settings) screenshots that
   `just e2e` writes under `apps/desktop/test-results/` to the PR.
 
 ## Definition of Done
@@ -211,7 +217,9 @@ exact bytes and every old line reads.
   roots, subject to the denylist and shield), a `Removes` target must be spelled the way the guards resolve it,
   `plan` takes no `System`, and a Keep item is refused unless a `force` option is on.
   `cleanup_run` takes the requests and plans again, never a preview: a preview carries
-  commands.
+  commands. Git Worktrees checks the repository metadata path against the same
+  limits and revalidates the checkout immediately before the first step. See
+  [ADR 0010](docs/adr/0010-git-worktrees.md).
 - CLI output: write through a locked `stdout` and treat `BrokenPipe` as a
   quiet exit, so `storage-monitor ... --json | head` never panics.
 - The Content Security Policy in `tauri.conf.json` stays closed: no
@@ -255,7 +263,7 @@ exact bytes and every old line reads.
   `the_suite_runs_outside_utc` in `src/lib/format.test.ts` fails if the pin goes.
 - Playwright serves the mock on port 1430 and writes `explorer.png`,
   `explorer-dark.png`, `explorer-selection.png`, `cleanup.png`, `cleanup-dialog.png`,
-  `settings.png`, `activity.png` and `home.png` under `apps/desktop/test-results/`, which it wipes on
+  `settings.png`, `worktrees.png`, `activity.png` and `home.png` under `apps/desktop/test-results/`, which it wipes on
   every run.
 - That server is the mock one, sealed (`STORAGE_MONITOR_E2E=1`, set by
   `playwright.config.ts`): it serves the window's Content Security Policy read

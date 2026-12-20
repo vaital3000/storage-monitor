@@ -5,6 +5,7 @@ import Button from './Button';
 
 interface ModuleStripProps {
   modules: readonly ModuleView[];
+  onOpen?: (id: string) => void;
   onRefresh: (ids?: string[]) => void;
 }
 
@@ -31,7 +32,7 @@ function standing(module: ModuleView): string {
  * Retry beside a module whose last discovery failed. A failure keeps its items on screen —
  * the strip is where the user learns that they are the items of an earlier look.
  */
-export default function ModuleStrip({ modules, onRefresh }: ModuleStripProps) {
+export default function ModuleStrip({ modules, onRefresh, onOpen }: ModuleStripProps) {
   const busy = modules.some((module) => module.status === 'discovering');
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="module-strip">
@@ -44,7 +45,17 @@ export default function ModuleStrip({ modules, onRefresh }: ModuleStripProps) {
             title={module.description}
             className="flex items-center gap-2 rounded-md border border-neutral-200 bg-white px-2 py-1 text-sm dark:border-neutral-800 dark:bg-neutral-900"
           >
-            <span className="font-medium">{module.name}</span>
+            {module.presentation && onOpen ? (
+              <button
+                type="button"
+                onClick={() => onOpen(module.id)}
+                className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+              >
+                {module.name}
+              </button>
+            ) : (
+              <span className="font-medium">{module.name}</span>
+            )}
             <span
               className={
                 module.status === 'failed'

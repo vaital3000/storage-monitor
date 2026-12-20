@@ -1,0 +1,20 @@
+{
+  "args": [
+    "pr",
+    "list",
+    "--repo",
+    "github.com/vaital3000/storage-monitor",
+    "--head",
+    "feat/phase-2b-modules",
+    "--state",
+    "all",
+    "--limit",
+    "30",
+    "--json",
+    "number,state,mergedAt,url,headRefOid,isCrossRepository"
+  ],
+  "status": 0,
+  "stderr": "",
+  "stdout": "[{\"headRefOid\":\"7a4e9d4d00edfec4b6b80aa6fcb7c80b4b8ac973\",\"isCrossRepository\":false,\"mergedAt\":\"2026-12-18T10:29:03Z\",\"number\":21,\"state\":\"MERGED\",\"url\":\"https://github.com/vaital3000/storage-monitor/pull/21\"}]\n",
+  "tool": "gh"
+}
