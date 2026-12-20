@@ -45,6 +45,21 @@ describe('Settings', () => {
     expect(input).toHaveValue('');
   });
 
+  it('saves Docker ages independently and resets them to 30 and 7 days', async () => {
+    await open();
+    const images = screen.getByLabelText('Docker image age in days');
+    const containers = screen.getByLabelText('Docker exit age in days');
+    expect(images).toHaveValue(30);
+    expect(containers).toHaveValue(7);
+    fireEvent.change(images, { target: { value: '45' } });
+    fireEvent.click(button('Save changes'));
+    await screen.findByText('Saved');
+    expect((await settingsGet()).settings.dockerImageDays).toBe(45);
+    fireEvent.click(button('Reset to defaults'));
+    expect(images).toHaveValue(30);
+    expect(containers).toHaveValue(7);
+  });
+
   it('omits Demo preferences in release builds', async () => {
     setMockModules(false);
     await open();

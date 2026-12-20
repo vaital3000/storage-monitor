@@ -264,7 +264,7 @@ impl ModuleManager {
         emitter.emit(&view(self.inner.registry[index].as_ref(), slot));
     }
 
-    /// Every held item, largest first, at most `limit` of them, and how many there are.
+    /// Standalone actions first, then objects by size, at most `limit` rows in total.
     pub fn items(&self, limit: usize) -> (Vec<Item>, usize) {
         let held: Vec<Arc<Vec<Item>>> = self
             .lock()
@@ -276,10 +276,12 @@ impl ModuleManager {
             .flat_map(|items| items.iter().cloned())
             .collect();
         let total = items.len();
+        // Engine-wide actions are not candidates and have zero bytes.
+        // Reserve their slots even when the object list reaches the UI limit.
         items.sort_by(|a, b| {
-            b.size
-                .bytes
-                .cmp(&a.size.bytes)
+            (b.kind == "maintenance")
+                .cmp(&(a.kind == "maintenance"))
+                .then_with(|| b.size.bytes.cmp(&a.size.bytes))
                 .then_with(|| a.title.cmp(&b.title))
         });
         items.truncate(limit);
@@ -360,7 +362,7 @@ fn view(module: &dyn Module, slot: &Slot) -> ModuleView {
         description: descriptor.description.to_owned(),
         status,
         reason,
-        item_count: items.len(),
+        item_count: items.iter().filter(|i| i.kind != "maintenance").count(),
         total_bytes: items.iter().map(|item| item.size.bytes).sum(),
         safe_bytes: items
             .iter()

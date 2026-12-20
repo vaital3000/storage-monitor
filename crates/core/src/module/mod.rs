@@ -44,6 +44,11 @@ pub trait Module: Send + Sync {
         None
     }
 
+    /// An engine-wide action overlaps the individual targets in its module.
+    fn standalone(&self, _item: &Item) -> bool {
+        false
+    }
+
     /// Additional metadata modified by tool commands, subject to the same scope as deletions.
     fn metadata_path(&self, _item: &Item) -> Option<PathBuf> {
         None

@@ -11,4 +11,5 @@ authors.workspace = true
 [dependencies]
 storage-monitor-core = { workspace = true }
 storage-monitor-module-git-worktrees = { workspace = true }
+storage-monitor-module-docker = { workspace = true }
 storage-monitor-module-demo = { workspace = true }

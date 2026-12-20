@@ -27,6 +27,7 @@ import {
   type StepView,
 } from '../lib/ipc';
 import { commandLine } from '../lib/commandLine';
+import { dockerCommand } from './docker';
 import { appendCleanupToLog } from './actionLog';
 import { checkPath, limitsFor } from './actions';
 import { FIXTURE_ROOT, fixtureEntry, patchTree, type FixtureNode } from './fixtures';
@@ -106,6 +107,8 @@ function planItem(
   mode: DeletionMode,
   options: readonly string[],
 ): MockStep[] {
+  if (item.module === 'docker')
+    return [{ step: 'run', argv: dockerCommand(item, action.id), effect: 'destroys' }];
   if (item.module === 'git-worktrees' && item.path) {
     const repo = item.facts.find((f) => f.key === 'repository')?.value;
     if (repo?.type !== 'path') return [];
@@ -218,6 +221,10 @@ function planAll(
     const screened = screen(request, held);
     if ('reason' in screened) {
       entry.status = { state: 'blocked', reason: screened.reason };
+      return entry;
+    }
+    if (requests.length > 1 && known?.kind === 'maintenance') {
+      entry.status = { state: 'blocked', reason: 'nested' };
       return entry;
     }
     // 4. The module plans; an empty plan would be reported as done having done nothing.

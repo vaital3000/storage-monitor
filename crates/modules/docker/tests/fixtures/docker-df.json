@@ -1,0 +1,7 @@
+{
+  "args": ["--host", "unix:///var/run/docker.sock", "system", "df", "-v", "--format", "json"],
+  "status": 0,
+  "stderr": "",
+  "stdout": "{\"BuildCache\":[{\"CreatedAt\":\"2026-04-22 18:54:29.202987818 +0000 UTC\",\"ID\":\"cache1\",\"InUse\":\"false\",\"LastUsedAt\":\"2026-04-22 18:54:29.213619341 +0000 UTC\",\"Shared\":\"false\",\"Size\":\"0B\",\"UsageCount\":\"1\"},{\"CreatedAt\":\"2026-04-22 18:54:29.211322011 +0000 UTC\",\"ID\":\"cache2\",\"InUse\":\"false\",\"LastUsedAt\":\"2026-04-22 18:54:29.222838699 +0000 UTC\",\"Shared\":\"false\",\"Size\":\"0B\",\"UsageCount\":\"1\"},{\"CreatedAt\":\"2026-04-22 18:54:29.220403703 +0000 UTC\",\"ID\":\"cache3\",\"InUse\":\"false\",\"LastUsedAt\":\"2026-04-22 18:54:29.231326266 +0000 UTC\",\"Shared\":\"false\",\"Size\":\"0B\",\"UsageCount\":\"1\"}],\"Containers\":[],\"Images\":[],\"Volumes\":[]}",
+  "tool": "docker"
+}

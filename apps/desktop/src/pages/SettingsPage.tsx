@@ -282,6 +282,36 @@ function SettingsForm({ view, hasDemo }: { view: SettingsView; hasDemo: boolean 
             are cached for five minutes.
           </p>
         </section>
+        <section className={panel}>
+          <h3 className="text-base font-semibold">Docker</h3>
+          <p className="mt-1 text-muted">
+            Review unused images and exited containers after these periods. Docker cleanup is
+            permanent.
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {(
+              [
+                ['dockerImageDays', 'Unused images', 'Docker image age in days'],
+                ['dockerContainerDays', 'Exited containers', 'Docker exit age in days'],
+              ] as const
+            ).map(([key, title, aria]) => (
+              <label key={key} className="flex items-center gap-2">
+                <span className="mr-auto">{title}</span>
+                <input
+                  aria-label={aria}
+                  type="number"
+                  min={1}
+                  max={3650}
+                  required
+                  className={field + ' w-20 text-right tabular-nums'}
+                  value={draft[key] || ''}
+                  onChange={(event) => update({ [key]: Number(event.target.value) })}
+                />
+                <span className="text-muted">days</span>
+              </label>
+            ))}
+          </div>
+        </section>
         {hasDemo && (
           <section className={`${panel} flex items-center justify-between gap-4`}>
             <div>

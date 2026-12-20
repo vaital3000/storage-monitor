@@ -255,6 +255,19 @@ fn plan_all(
         .iter()
         .map(|request| plan_one(request, held, limits, sys, mode))
         .collect();
+    // A module-wide command (such as Docker prune) must be confirmed on its
+    // own. Do not mix it with individual requests, even in a hand-built plan.
+    if requests.len() > 1 {
+        for entry in &mut planned {
+            if entry.status == EntryStatus::Ready
+                && held
+                    .get(&entry.item_id)
+                    .is_some_and(|(m, item)| m.standalone(item))
+            {
+                entry.status = EntryStatus::Blocked(BlockReason::Nested);
+            }
+        }
+    }
     // 6. Across the batch, only the entries that are still ready take part — an entry that
     //    will not run cannot swallow the one below it. The predicate is `drop_nested`'s: a
     //    strict ancestor always wins, and between two spellings of one target the earlier

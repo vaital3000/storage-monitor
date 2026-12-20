@@ -21,6 +21,8 @@ pub struct Settings {
     pub demo_stale_days: u16,
     pub worktree_stale_days: u16,
     pub github_pr_lookup: bool,
+    pub docker_image_days: u16,
+    pub docker_container_days: u16,
 }
 
 impl Default for Settings {
@@ -33,6 +35,8 @@ impl Default for Settings {
             demo_stale_days: 30,
             worktree_stale_days: 30,
             github_pr_lookup: false,
+            docker_image_days: 30,
+            docker_container_days: 7,
         }
     }
 }
@@ -87,6 +91,8 @@ impl Settings {
         }
         if !(1..=3650).contains(&self.demo_stale_days)
             || !(1..=3650).contains(&self.worktree_stale_days)
+            || !(1..=3650).contains(&self.docker_image_days)
+            || !(1..=3650).contains(&self.docker_container_days)
         {
             return Err("Enter a threshold between 1 and 3650 days.".into());
         }
@@ -150,4 +156,16 @@ impl Exclusions {
             )
         })
     }
+}
+
+#[test]
+fn docker_thresholds_default_for_older_files_and_reject_invalid_ages() {
+    let mut settings: Settings = serde_json::from_str("{}").unwrap();
+    assert_eq!(settings.docker_image_days, 30);
+    assert_eq!(settings.docker_container_days, 7);
+    settings.docker_image_days = 0;
+    assert!(settings.validate().is_err());
+    settings.docker_image_days = 1;
+    settings.docker_container_days = 3651;
+    assert!(settings.validate().is_err());
 }

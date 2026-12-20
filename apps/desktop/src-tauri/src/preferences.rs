@@ -98,7 +98,9 @@ pub fn settings_save(
     let rediscover = scope_changed
         || settings.demo_stale_days != previous.demo_stale_days
         || settings.worktree_stale_days != previous.worktree_stale_days
-        || settings.github_pr_lookup != previous.github_pr_lookup;
+        || settings.github_pr_lookup != previous.github_pr_lookup
+        || settings.docker_image_days != previous.docker_image_days
+        || settings.docker_container_days != previous.docker_container_days;
     if scope_changed && manager.status().state == ScanState::Running {
         return Err(
             "Wait for the scan to finish before changing scan folders or exclusions.".into(),

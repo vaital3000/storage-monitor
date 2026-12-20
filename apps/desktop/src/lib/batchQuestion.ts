@@ -47,6 +47,7 @@ export type BatchWording = 'delete' | 'clean';
 export interface BatchQuestions {
   trash: BatchQuestion;
   permanent: BatchQuestion;
+  permanentOnly?: boolean;
   wording: BatchWording;
   /** Where the guards were built from, which two block reasons name. */
   scope: GuardScope;
@@ -140,6 +141,10 @@ export function questionsFromCleanup(
   return {
     trash: question(previews.trash),
     permanent: question(previews.permanent),
+    ...(previews.trash.entries.length > 0 &&
+    previews.trash.entries.every((entry) => entry.module === 'docker')
+      ? { permanentOnly: true }
+      : {}),
     wording: 'clean',
     scope: 'home',
   };

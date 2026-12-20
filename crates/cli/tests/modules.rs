@@ -34,6 +34,12 @@ fn modules_list_names_the_demo_module_as_available() {
     let demo = &json.as_array().unwrap()[0];
     assert_eq!(demo["id"], "demo");
     assert_eq!(demo["available"], true);
+    assert!(
+        json.as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["id"] == "docker" && m["tools"] == serde_json::json!(["docker"]))
+    );
     assert!(demo["reason"].is_null());
     assert_eq!(demo["tools"], serde_json::json!(["rm", "touch"]));
 }
@@ -74,10 +80,10 @@ fn modules_run_demo_prints_its_items_with_verdicts() {
 #[test]
 fn modules_run_an_unknown_id_fails_with_the_known_ids() {
     let data = tempfile::tempdir().unwrap();
-    let out = run(data.path(), &["modules", "run", "docker"]);
+    let out = run(data.path(), &["modules", "run", "unknown-test"]);
     assert_eq!(out.status.code(), Some(1));
     assert!(
-        stderr(&out).contains("unknown module docker; this build has: demo"),
+        stderr(&out).contains("unknown module unknown-test; this build has: demo"),
         "{}",
         stderr(&out)
     );

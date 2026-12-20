@@ -252,7 +252,9 @@ export default function ConfirmDeleteDialog({
   onConfirm,
   onClose,
 }: ConfirmDeleteDialogProps) {
-  const [mode, setMode] = useState<DeletionMode>(initialMode);
+  const [mode, setMode] = useState<DeletionMode>(
+    questions.permanentOnly ? 'permanent' : initialMode,
+  );
   const [understood, setUnderstood] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const titleId = 'confirm-delete-title';
@@ -435,30 +437,36 @@ export default function ConfirmDeleteDialog({
               {blocked > 0 && ` · ${blocked} blocked`}
             </p>
 
-            <fieldset className="flex flex-col gap-2">
-              <legend className="sr-only">How to delete</legend>
-              <div className="flex gap-4">
-                {DELETION_MODES.map((candidate) => (
-                  <label key={candidate} className="flex items-center gap-1.5 text-sm">
-                    <input
-                      type="radio"
-                      name="deletion-mode"
-                      value={candidate}
-                      checked={mode === candidate}
-                      disabled={running}
-                      onChange={() => chooseMode(candidate)}
-                      className="size-4 accent-blue-600"
-                    />
-                    {MODE_LABELS[candidate]}
-                  </label>
-                ))}
-              </div>
-              <p data-testid="mode-explanation" className="text-sm text-muted">
-                {MODE_EXPLANATIONS[wording][mode]}
+            {questions.permanentOnly ? (
+              <p className="text-sm text-red-700 dark:text-red-400">
+                Docker deletes these items permanently. They cannot be moved to the Trash.
               </p>
-            </fieldset>
+            ) : (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="sr-only">How to delete</legend>
+                <div className="flex gap-4">
+                  {DELETION_MODES.map((candidate) => (
+                    <label key={candidate} className="flex items-center gap-1.5 text-sm">
+                      <input
+                        type="radio"
+                        name="deletion-mode"
+                        value={candidate}
+                        checked={mode === candidate}
+                        disabled={running}
+                        onChange={() => chooseMode(candidate)}
+                        className="size-4 accent-blue-600"
+                      />
+                      {MODE_LABELS[candidate]}
+                    </label>
+                  ))}
+                </div>
+                <p data-testid="mode-explanation" className="text-sm text-muted">
+                  {MODE_EXPLANATIONS[wording][mode]}
+                </p>
+              </fieldset>
+            )}
 
-            {hasExclusions && (
+            {hasExclusions && !questions.permanentOnly && (
               <p className="text-sm text-amber-800 dark:text-amber-300">
                 Removing a folder also removes files excluded from the scan.
               </p>
@@ -552,7 +560,7 @@ function Row({ row, scope, mark }: { row: BatchRow; scope: GuardScope; mark: boo
                 className={`flex min-w-0 gap-1 ${quiet ? 'text-muted' : ''}`}
               >
                 <span className="shrink-0">{verb}</span>
-                <span className="truncate font-mono">{what}</span>
+                <span className="min-w-0 font-mono break-all">{what}</span>
               </li>
             );
           })}

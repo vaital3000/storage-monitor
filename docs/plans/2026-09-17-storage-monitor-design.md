@@ -245,6 +245,10 @@ stale entries" runs `git worktree prune` per repository.
 
 ### 8.2 docker
 
+See the [module guide](../modules/docker.md) and
+[ADR 0011](../adr/0011-local-docker-cleanup.md) for the local socket guard,
+candidate checks and separate confirmation of engine-wide commands.
+
 Runtime detection through the active Docker context (Docker Desktop,
 OrbStack, Colima) so the host-side footprint (the VM disk file) can be
 shown next to engine-side numbers when its location is known. Data comes
@@ -416,7 +420,7 @@ The repository must be operable by an agent without a human explaining it:
 | 2b | Module framework, process execution through `System`, Cleanup screen, CLI `modules` (design: `2026-09-22-phase-2b-modules-design.md`) | A demo module can be cleaned end-to-end in both modes. Done in #21. |
 | 2c | Settings screen: roots and a folder picker, exclusions, default deletion mode, module settings | Settings persist and change what scans and batches do. See [ADR 0009](../adr/0009-settings-and-scan-scope.md). |
 | 3 | git-worktrees module, `Presentation` and module pages, CLI `clean` | Linked checkout discovery, guarded cleanup and opt-in PR lookup. See [ADR 0010](../adr/0010-git-worktrees.md). |
-| 4 | docker module | Works with Docker Desktop and OrbStack |
+| 4 | docker module | Local Docker context, guarded removal and standalone prune previews. See [ADR 0011](../adr/0011-local-docker-cleanup.md). |
 | 5 | xcode module | DerivedData, simulators, runtimes, archives |
 | 6 | Overview with deltas, polish, README with screenshots | `v1.0.0` |
 

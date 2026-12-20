@@ -17,6 +17,7 @@ import {
   type ModuleView,
   type Verdict,
 } from '../lib/ipc';
+import { dockerItems, dockerLayout, forgetDocker } from './docker';
 import { WORKTREES, layout, worktrees } from './worktrees';
 import { FIXTURE_ROOT } from './fixtures';
 
@@ -201,6 +202,9 @@ let sandbox = new Set(SEED.map((seed) => seed.name));
 /** Whether the registry holds the demo — false stands for a release build. */
 let registered = true;
 let withWorktrees = false;
+let dockerImageDays = 30;
+let dockerContainerDays = 7;
+const removedDocker = new Set<string>();
 let lookup = false;
 let worktreeDays = 30;
 const removedWorktrees = new Set<string>();
@@ -237,6 +241,16 @@ function freshModules(): MockModule[] {
             discoveredAt: null,
             generation: 0,
           },
+          {
+            id: 'docker',
+            name: 'Docker',
+            description: 'Local images, containers, volumes and build cache.',
+            status: 'idle' as const,
+            reason: null,
+            items: null,
+            discoveredAt: null,
+            generation: 0,
+          },
         ]
       : []),
   ];
@@ -263,12 +277,16 @@ function viewOf(module: MockModule): ModuleView {
   const items = module.items ?? [];
   return {
     id: module.id,
-    ...(module.id === WORKTREES ? { presentation: layout } : {}),
+    ...(module.id === WORKTREES
+      ? { presentation: layout }
+      : module.id === 'docker'
+        ? { presentation: dockerLayout }
+        : {}),
     name: module.name,
     description: module.description,
     status: module.status,
     reason: module.reason,
-    itemCount: items.length,
+    itemCount: items.filter((item) => item.kind !== 'maintenance').length,
     totalBytes: items.reduce((sum, item) => sum + item.size.bytes, 0),
     safeBytes: items
       .filter((item) => item.verdict.level === 'safe')
@@ -334,7 +352,9 @@ function finish(module: MockModule, generation: number): void {
     module.items =
       module.id === WORKTREES
         ? worktrees(lookup, worktreeDays).filter((item) => !removedWorktrees.has(item.id))
-        : discoverDemo();
+        : module.id === 'docker'
+          ? dockerItems(dockerImageDays, dockerContainerDays, removedDocker)
+          : discoverDemo();
     module.discoveredAt = new Date(SEEDED_AT).toISOString();
   }
   publish(MODULES_STATE_EVENT, viewOf(module));
@@ -351,10 +371,13 @@ export function heldItems(): Map<string, Item> {
   return held;
 }
 
-/** `ModuleManager::items`: every held item, largest first, at most `limit`, and the count. */
+/** `ModuleManager::items` returns standalone actions first, then objects by size. */
 export function mockCleanupItems(limit: number): { items: Item[]; total: number } {
   const items = [...heldItems().values()].sort(
-    (a, b) => b.size.bytes - a.size.bytes || a.title.localeCompare(b.title),
+    (a, b) =>
+      Number(b.kind === 'maintenance') - Number(a.kind === 'maintenance') ||
+      b.size.bytes - a.size.bytes ||
+      a.title.localeCompare(b.title),
   );
   return { items: items.slice(0, limit), total: items.length };
 }
@@ -367,6 +390,7 @@ export function forgetItems(itemIds: readonly string[]): void {
   for (const id of itemIds) {
     const [module, name] = id.split(':', 2);
     if (module === WORKTREES) removedWorktrees.add(id);
+    if (module === 'docker') forgetDocker(removedDocker, id);
     if (module === 'demo' && name !== undefined) {
       sandbox.delete(name);
     }
@@ -411,7 +435,15 @@ export function setMockModuleUnavailable(id: string, reason: string | null): voi
   else unavailable.set(id, reason);
 }
 
-export function applyModuleSettings(days: number, gitDays: number, checkPRs: boolean): void {
+export function applyModuleSettings(
+  days: number,
+  gitDays: number,
+  checkPRs: boolean,
+  imageDays = 30,
+  containerDays = 7,
+): void {
+  dockerImageDays = imageDays;
+  dockerContainerDays = containerDays;
   worktreeDays = gitDays;
   lookup = checkPRs;
   staleAfterDays = days;
@@ -424,6 +456,9 @@ export function resetMockModules(includeWorktrees = false): void {
   worktreeDays = 30;
   lookup = false;
   removedWorktrees.clear();
+  removedDocker.clear();
+  dockerImageDays = 30;
+  dockerContainerDays = 7;
   staleAfterDays = 30;
   for (const timer of timers) {
     clearTimeout(timer);
