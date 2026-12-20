@@ -60,6 +60,20 @@ describe('Settings', () => {
     expect(containers).toHaveValue(7);
   });
 
+  it('saves Xcode thresholds and restores their defaults', async () => {
+    await open();
+    const days = await screen.findByLabelText('DerivedData age in days');
+    expect(days).toHaveValue(14);
+    expect(screen.getByLabelText('Simulator inactivity in days')).toHaveValue(60);
+    expect(screen.getByLabelText('Archive age in days')).toHaveValue(90);
+    fireEvent.change(days, { target: { value: '35' } });
+    fireEvent.click(button('Save changes'));
+    await screen.findByText('Saved');
+    expect((await settingsGet()).settings.xcodeDerivedDays).toBe(35);
+    fireEvent.click(button('Reset to defaults'));
+    expect(days).toHaveValue(14);
+  });
+
   it('omits Demo preferences in release builds', async () => {
     setMockModules(false);
     await open();

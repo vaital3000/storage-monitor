@@ -40,6 +40,12 @@ fn modules_list_names_the_demo_module_as_available() {
             .iter()
             .any(|m| m["id"] == "docker" && m["tools"] == serde_json::json!(["docker"]))
     );
+    assert!(
+        json.as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["id"] == "xcode" && m["tools"] == serde_json::json!(["xcrun"]))
+    );
     assert!(demo["reason"].is_null());
     assert_eq!(demo["tools"], serde_json::json!(["rm", "touch"]));
 }

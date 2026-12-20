@@ -439,7 +439,7 @@ export default function ConfirmDeleteDialog({
 
             {questions.permanentOnly ? (
               <p className="text-sm text-red-700 dark:text-red-400">
-                Docker deletes these items permanently. They cannot be moved to the Trash.
+                These items will be deleted permanently. They cannot be moved to the Trash.
               </p>
             ) : (
               <fieldset className="flex flex-col gap-2">

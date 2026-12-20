@@ -3451,6 +3451,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "storage-monitor-module-xcode"
+version = "0.4.0"
+dependencies = [
+ "chrono",
+ "plist",
+ "serde",
+ "serde_json",
+ "storage-monitor-core",
+]
+
+[[package]]
 name = "storage-monitor-modules"
 version = "0.4.0"
 dependencies = [
@@ -3458,6 +3469,7 @@ dependencies = [
  "storage-monitor-module-demo",
  "storage-monitor-module-docker",
  "storage-monitor-module-git-worktrees",
+ "storage-monitor-module-xcode",
 ]
 
 [[package]]

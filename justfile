@@ -21,6 +21,11 @@ fixtures action:
     @test {{quote(action)}} = record
     cargo run -q -p storage-monitor-module-git-worktrees --example record
 
+# Record anonymized simulator inventory with the selected Xcode
+fixtures-xcode:
+    cargo run -q -p storage-monitor-module-xcode --example record-xcode
+    pnpm exec prettier --write crates/modules/xcode/tests/fixtures
+
 # Record anonymized build cache rows from the active local Docker engine
 fixtures-docker:
     cargo run -q -p storage-monitor-module-docker --example record-docker

@@ -21,6 +21,9 @@ pub struct Settings {
     pub demo_stale_days: u16,
     pub worktree_stale_days: u16,
     pub github_pr_lookup: bool,
+    pub xcode_derived_days: u16,
+    pub xcode_simulator_days: u16,
+    pub xcode_archive_days: u16,
     pub docker_image_days: u16,
     pub docker_container_days: u16,
 }
@@ -35,6 +38,9 @@ impl Default for Settings {
             demo_stale_days: 30,
             worktree_stale_days: 30,
             github_pr_lookup: false,
+            xcode_derived_days: 14,
+            xcode_simulator_days: 60,
+            xcode_archive_days: 90,
             docker_image_days: 30,
             docker_container_days: 7,
         }
@@ -91,6 +97,9 @@ impl Settings {
         }
         if !(1..=3650).contains(&self.demo_stale_days)
             || !(1..=3650).contains(&self.worktree_stale_days)
+            || !(1..=3650).contains(&self.xcode_derived_days)
+            || !(1..=3650).contains(&self.xcode_simulator_days)
+            || !(1..=3650).contains(&self.xcode_archive_days)
             || !(1..=3650).contains(&self.docker_image_days)
             || !(1..=3650).contains(&self.docker_container_days)
         {
@@ -168,4 +177,25 @@ fn docker_thresholds_default_for_older_files_and_reject_invalid_ages() {
     settings.docker_image_days = 1;
     settings.docker_container_days = 3651;
     assert!(settings.validate().is_err());
+}
+
+#[test]
+fn xcode_defaults_are_backward_compatible_and_limits_apply() {
+    let mut s: Settings = serde_json::from_str("{}").unwrap();
+    assert_eq!(
+        (
+            s.xcode_derived_days,
+            s.xcode_simulator_days,
+            s.xcode_archive_days
+        ),
+        (14, 60, 90)
+    );
+    s.xcode_derived_days = 0;
+    assert!(s.validate().is_err());
+    s.xcode_derived_days = 1;
+    s.xcode_simulator_days = 3651;
+    assert!(s.validate().is_err());
+    s.xcode_simulator_days = 3650;
+    s.xcode_archive_days = 0;
+    assert!(s.validate().is_err());
 }

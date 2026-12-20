@@ -1,0 +1,7 @@
+{
+  "args": ["simctl", "runtime", "list", "-j"],
+  "status": 0,
+  "stderr": "",
+  "stdout": "{\"22222222-2222-4222-8222-222222222222\":{\"deletable\":true,\"identifier\":\"22222222-2222-4222-8222-222222222222\",\"kind\":\"Patchable Cryptex Disk Image\",\"lastUsedAt\":\"2026-12-12T13:08:10Z\",\"runtimeIdentifier\":\"com.apple.CoreSimulator.SimRuntime.iOS-26-2\",\"sizeBytes\":8381044573,\"state\":\"Ready\",\"version\":\"26.2\"}}",
+  "tool": "xcrun"
+}

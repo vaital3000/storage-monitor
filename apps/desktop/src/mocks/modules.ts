@@ -10,6 +10,8 @@
 import { emit } from '@tauri-apps/api/event';
 import { countLabel } from '../lib/format';
 import {
+  DEFAULT_SETTINGS,
+  type Settings,
   MODULES_STATE_EVENT,
   type ActionOption,
   type Item,
@@ -17,6 +19,7 @@ import {
   type ModuleView,
   type Verdict,
 } from '../lib/ipc';
+import { xcodeLayout, xcodeItems, forgetXcode } from './xcode';
 import { dockerItems, dockerLayout, forgetDocker } from './docker';
 import { WORKTREES, layout, worktrees } from './worktrees';
 import { FIXTURE_ROOT } from './fixtures';
@@ -32,8 +35,8 @@ const DAY_MS = 86_400_000;
 /** The instant the mock's sandbox was seeded, and the "now" its verdicts are read at. */
 const SEEDED_AT = Date.UTC(2026, 8, 18, 9, 30);
 
-/** The threshold from the saved preferences. */
-let staleAfterDays = 30;
+/** Saved preferences used by the next discovery. */
+let preferences = DEFAULT_SETTINGS;
 
 /** One entry of the demo's seed, with what the walk of the Rust module reports about it. */
 interface Seeded {
@@ -115,7 +118,7 @@ function verdict(ageDays: number, keep: boolean): Verdict {
   if (keep) {
     return { level: 'keep', reasons: [{ code: 'marked-keep', text: 'It holds a KEEP file' }] };
   }
-  if (ageDays >= staleAfterDays) {
+  if (ageDays >= preferences.demoStaleDays) {
     return {
       level: 'safe',
       reasons: [{ code: 'stale', text: `Not modified for ${days(ageDays)}` }],
@@ -202,11 +205,8 @@ let sandbox = new Set(SEED.map((seed) => seed.name));
 /** Whether the registry holds the demo — false stands for a release build. */
 let registered = true;
 let withWorktrees = false;
-let dockerImageDays = 30;
-let dockerContainerDays = 7;
+const removedXcode = new Set<string>();
 const removedDocker = new Set<string>();
-let lookup = false;
-let worktreeDays = 30;
 const removedWorktrees = new Set<string>();
 /** What the next discoveries of a module fail with, by module id. */
 const failures = new Map<string, string>();
@@ -251,6 +251,16 @@ function freshModules(): MockModule[] {
             discoveredAt: null,
             generation: 0,
           },
+          {
+            id: 'xcode',
+            name: 'Xcode',
+            description: 'Build data, simulators, archives and caches.',
+            status: 'idle' as const,
+            reason: null,
+            items: null,
+            discoveredAt: null,
+            generation: 0,
+          },
         ]
       : []),
   ];
@@ -281,7 +291,9 @@ function viewOf(module: MockModule): ModuleView {
       ? { presentation: layout }
       : module.id === 'docker'
         ? { presentation: dockerLayout }
-        : {}),
+        : module.id === 'xcode'
+          ? { presentation: xcodeLayout }
+          : {}),
     name: module.name,
     description: module.description,
     status: module.status,
@@ -351,10 +363,14 @@ function finish(module: MockModule, generation: number): void {
     module.reason = null;
     module.items =
       module.id === WORKTREES
-        ? worktrees(lookup, worktreeDays).filter((item) => !removedWorktrees.has(item.id))
+        ? worktrees(preferences.githubPrLookup, preferences.worktreeStaleDays).filter(
+            (item) => !removedWorktrees.has(item.id),
+          )
         : module.id === 'docker'
-          ? dockerItems(dockerImageDays, dockerContainerDays, removedDocker)
-          : discoverDemo();
+          ? dockerItems(preferences.dockerImageDays, preferences.dockerContainerDays, removedDocker)
+          : module.id === 'xcode'
+            ? xcodeItems(preferences, removedXcode)
+            : discoverDemo();
     module.discoveredAt = new Date(SEEDED_AT).toISOString();
   }
   publish(MODULES_STATE_EVENT, viewOf(module));
@@ -390,6 +406,7 @@ export function forgetItems(itemIds: readonly string[]): void {
   for (const id of itemIds) {
     const [module, name] = id.split(':', 2);
     if (module === WORKTREES) removedWorktrees.add(id);
+    if (module === 'xcode') forgetXcode(removedXcode, id);
     if (module === 'docker') forgetDocker(removedDocker, id);
     if (module === 'demo' && name !== undefined) {
       sandbox.delete(name);
@@ -435,31 +452,18 @@ export function setMockModuleUnavailable(id: string, reason: string | null): voi
   else unavailable.set(id, reason);
 }
 
-export function applyModuleSettings(
-  days: number,
-  gitDays: number,
-  checkPRs: boolean,
-  imageDays = 30,
-  containerDays = 7,
-): void {
-  dockerImageDays = imageDays;
-  dockerContainerDays = containerDays;
-  worktreeDays = gitDays;
-  lookup = checkPRs;
-  staleAfterDays = days;
+export function applyModuleSettings(next: Settings): void {
+  preferences = next;
   modules = freshModules();
 }
 
 /** Every module idle again, the sandbox whole, no failures, no pending discovery. */
 export function resetMockModules(includeWorktrees = false): void {
   withWorktrees = includeWorktrees;
-  worktreeDays = 30;
-  lookup = false;
   removedWorktrees.clear();
   removedDocker.clear();
-  dockerImageDays = 30;
-  dockerContainerDays = 7;
-  staleAfterDays = 30;
+  removedXcode.clear();
+  preferences = DEFAULT_SETTINGS;
   for (const timer of timers) {
     clearTimeout(timer);
   }

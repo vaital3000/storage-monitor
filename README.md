@@ -11,8 +11,8 @@ free right now, and why", with a preview and a confirmation before anything is
 touched. Deletion goes to the Trash by default.
 
 > Status: pre-alpha. The scanner, snapshots with growth deltas, the Explorer and
-> deletion from it are done. Cleanup includes Git Worktrees and Docker.
-> Xcode is next on the
+> deletion from it are done. Cleanup includes Git Worktrees, Docker and Xcode.
+> The Overview screen is next on the
 > [roadmap](docs/plans/2026-09-17-storage-monitor-design.md#14-roadmap).
 
 ## What it does today
@@ -70,11 +70,16 @@ touched. Deletion goes to the Trash by default.
 - [Docker](docs/modules/docker.md) shows images, containers, volumes and
   build cache on the local engine. The VM disk size appears separately when
   available. Docker actions always require confirmation for permanent removal.
+- [Xcode](docs/modules/xcode.md) groups DerivedData, simulator devices and
+  runtimes, archives, device support and shared caches. Folders default to
+  Trash. Simulator removal is permanent and requires acknowledgement.
 - A CLI with the same scanner and JSON output for scripts.
 
 ## Screenshots
 
 ![The Explorer: treemap and table of a home folder with growth since the previous scan](docs/images/explorer.png)
+
+![Xcode cleanup with project build folders, simulator devices and runtimes](docs/images/xcode.png)
 
 ![Docker cleanup with a separate host disk measurement and image details](docs/images/docker.png)
 
@@ -103,6 +108,7 @@ only look, and both take `--json`.
 ```bash
 storage-monitor modules run git-worktrees --root . --json
 storage-monitor modules run docker --json
+storage-monitor modules run xcode --json
 storage-monitor clean --plan plan.json
 ```
 

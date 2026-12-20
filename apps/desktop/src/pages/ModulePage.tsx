@@ -1,4 +1,16 @@
-import { FolderGit2, Box, Container, Database, Layers3 } from 'lucide-react';
+import {
+  FolderGit2,
+  Box,
+  Container,
+  Database,
+  Layers3,
+  Archive,
+  Hammer,
+  Smartphone,
+  HardDrive,
+  Cable,
+  FolderSync,
+} from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { countLabel, formatBytes } from '../lib/format';
 import { groupItems } from '../lib/modulePage';
@@ -8,6 +20,12 @@ import ItemTable from '../components/ItemTable';
 type Props = ComponentProps<typeof ItemTable> & { layout: Presentation };
 
 const sectionInfo: Record<string, { label: string; icon: typeof Box }> = {
+  derivedData: { label: 'DerivedData', icon: Hammer },
+  device: { label: 'Simulator devices', icon: Smartphone },
+  runtime: { label: 'Simulator runtimes', icon: HardDrive },
+  archive: { label: 'Archives', icon: Archive },
+  deviceSupport: { label: 'Device support', icon: Cable },
+  xcodeCache: { label: 'Shared caches', icon: FolderSync },
   image: { label: 'Images', icon: Box },
   container: { label: 'Containers', icon: Container },
   volume: { label: 'Volumes', icon: Database },

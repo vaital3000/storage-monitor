@@ -274,10 +274,14 @@ these cannot be undone.
 
 ### 8.3 xcode
 
+See the [module guide](../modules/xcode.md) and
+[ADR 0012](../adr/0012-xcode-cleanup.md) for folder scope, shared blocks,
+simulator revalidation and the standalone unavailable-device action.
+
 Items: DerivedData per project (name from `info.plist` → `WorkspacePath`,
 plus the shared `ModuleCache.noindex` and `CompilationCache.noindex`),
 simulator devices from `xcrun simctl list devices -j` (`dataPathSize`,
-`isAvailable`, `state`, `lastBootedAt` when present), simulator runtimes
+`isAvailable`, `state`, the latest of `lastBootedAt` and `lastUsedAt` when present), simulator runtimes
 from `xcrun simctl runtime list -j` (`sizeBytes`, `lastUsedAt`,
 `deletable`), archives under `~/Library/Developer/Xcode/Archives`, device
 support folders (`iOS DeviceSupport`, `watchOS DeviceSupport`, ...),
@@ -287,9 +291,9 @@ Verdict rules:
 
 - DerivedData project folder not modified for 14 days → Safe, otherwise
   Review. Shared caches → Review.
-- Simulator device unavailable → Safe; not booted for 60 days → Review;
-  booted → Keep.
-- Runtime with no devices and not used for 60 days → Review.
+- Shut down simulator unavailable → Safe, idle for 60 days → Review.
+  Active or unverified devices → Keep.
+- Deletable, ready runtime with no devices and unused for 60 days → Review.
 - Archive older than 90 days → Review. Device support for versions older
   than the newest installed → Review.
 
@@ -421,7 +425,7 @@ The repository must be operable by an agent without a human explaining it:
 | 2c | Settings screen: roots and a folder picker, exclusions, default deletion mode, module settings | Settings persist and change what scans and batches do. See [ADR 0009](../adr/0009-settings-and-scan-scope.md). |
 | 3 | git-worktrees module, `Presentation` and module pages, CLI `clean` | Linked checkout discovery, guarded cleanup and opt-in PR lookup. See [ADR 0010](../adr/0010-git-worktrees.md). |
 | 4 | docker module | Local Docker context, guarded removal and standalone prune previews. See [ADR 0011](../adr/0011-local-docker-cleanup.md). |
-| 5 | xcode module | DerivedData, simulators, runtimes, archives |
+| 5 | xcode module | DerivedData, simulators, runtimes, archives, device support and caches. See [ADR 0012](../adr/0012-xcode-cleanup.md). |
 | 6 | Overview with deltas, polish, README with screenshots | `v1.0.0` |
 
 ## 15. Backlog (v2)

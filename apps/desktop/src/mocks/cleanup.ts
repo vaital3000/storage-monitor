@@ -27,6 +27,7 @@ import {
   type StepView,
 } from '../lib/ipc';
 import { commandLine } from '../lib/commandLine';
+import { xcodeCommand } from './xcode';
 import { dockerCommand } from './docker';
 import { appendCleanupToLog } from './actionLog';
 import { checkPath, limitsFor } from './actions';
@@ -107,6 +108,10 @@ function planItem(
   mode: DeletionMode,
   options: readonly string[],
 ): MockStep[] {
+  if (item.module === 'xcode') {
+    if (item.path) return [{ step: 'delete', target: { path: item.path, kind: 'dir' } }];
+    return [{ step: 'run', argv: xcodeCommand(item), effect: 'destroys' }];
+  }
   if (item.module === 'docker')
     return [{ step: 'run', argv: dockerCommand(item, action.id), effect: 'destroys' }];
   if (item.module === 'git-worktrees' && item.path) {
@@ -182,7 +187,12 @@ function onDisk(target: Target, held: ReadonlyMap<string, Item>): boolean {
   }
   return (
     fixtureEntry(target.path) !== undefined ||
-    [...held.values()].some((item) => item.module === 'git-worktrees' && item.path === target.path)
+    [...held.values()].some(
+      (item) =>
+        (item.module === 'git-worktrees' ||
+          (item.module === 'xcode' && item.kind !== 'derivedData')) &&
+        item.path === target.path,
+    )
   );
 }
 
