@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/vaital3000/storage-monitor/compare/v1.0.0...v1.1.0) (2026-12-20)
+
+
+### Features
+
+* **xcode:** identify DerivedData projects and explain cleanup risks ([#47](https://github.com/vaital3000/storage-monitor/issues/47)) ([de30c5a](https://github.com/vaital3000/storage-monitor/commit/de30c5a868fec733724ad45fedb21c778a96827f))
+
 ## [1.0.0](https://github.com/vaital3000/storage-monitor/compare/v0.4.0...v1.0.0) (2026-12-20)
 
 
