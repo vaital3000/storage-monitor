@@ -31,6 +31,7 @@ const DIFFERENT_VOLUME: &str = "skipped: different volume";
 
 #[derive(Debug, Clone)]
 pub struct ScanOptions {
+    pub filters: crate::settings::Exclusions,
     pub root: PathBuf,
     /// Absolute directory paths that are not entered (and not listed).
     pub excludes: Vec<PathBuf>,
@@ -42,6 +43,7 @@ impl ScanOptions {
     pub fn new(root: PathBuf) -> Self {
         Self {
             root,
+            filters: Default::default(),
             excludes: Vec::new(),
             same_device: true,
         }
@@ -86,6 +88,7 @@ pub struct ScanStats {
 
 #[derive(Debug, Clone)]
 pub struct ScanResult {
+    pub filters: crate::settings::Exclusions,
     pub root: PathBuf,
     pub started_at: DateTime<Utc>,
     pub duration_ms: u64,
@@ -140,6 +143,7 @@ pub fn scan(options: &ScanOptions, progress: &ScanProgress) -> Result<ScanResult
     let hardlinks_skipped = tree.attribute_hard_links(links);
     let snap = progress.snapshot();
     Ok(ScanResult {
+        filters: options.filters.clone(),
         root,
         started_at,
         duration_ms: started.elapsed().as_millis() as u64,
@@ -286,6 +290,9 @@ fn walk_dir(path: &Path, mut node: Node, ctx: &Ctx) -> Subtree {
             }
         };
         let child_path = entry.path();
+        if ctx.options.filters.matches(&child_path) {
+            continue;
+        }
         let meta = match fs::symlink_metadata(&child_path) {
             Ok(meta) => meta,
             Err(_) => {
@@ -374,6 +381,7 @@ mod tests {
     fn a_rescan_keeps_every_option_of_the_scan_but_the_root() {
         for same_device in [true, false] {
             let options = ScanOptions {
+                filters: Default::default(),
                 root: PathBuf::from("/home/me"),
                 excludes: vec![PathBuf::from("/home/me/Library")],
                 same_device,

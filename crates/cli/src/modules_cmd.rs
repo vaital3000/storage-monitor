@@ -41,6 +41,7 @@ struct RunReport<'a> {
 /// Where a module looks: the machine's home and the app's data dir, which
 /// `STORAGE_MONITOR_DATA_DIR` moves.
 struct Places {
+    settings: storage_monitor_core::settings::Settings,
     home: PathBuf,
     data_dir: PathBuf,
 }
@@ -48,6 +49,7 @@ struct Places {
 impl Places {
     fn of_this_machine() -> Result<Self, String> {
         Ok(Self {
+            settings: storage_monitor_core::settings::Settings::load(&paths::data_dir())?,
             home: paths::home_dir().ok_or("cannot determine the home folder")?,
             data_dir: paths::data_dir(),
         })
@@ -55,6 +57,7 @@ impl Places {
 
     fn context<'a>(&'a self, sys: &'a RealSystem) -> Context<'a> {
         Context {
+            settings: &self.settings,
             sys,
             home: &self.home,
             data_dir: &self.data_dir,

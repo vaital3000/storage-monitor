@@ -6,11 +6,12 @@
 // This file is the tree and nothing else. `actions.ts` mirrors the guards and the engine
 // over it, and `actionLog.ts` mirrors the record of what they did.
 //
-// The tree is mutable through `patchTree` and nowhere else: a batch takes rows out of it
+// A scan builds a filtered tree with scanFixture. Later, patchTree updates it: a batch takes rows out of it
 // and then every id is handed out again over what is left, exactly as a deletion followed
 // by `ScanManager::patch_paths` and `install_patches` does in the app. `resetFixtureTree`
 // puts the whole tree back, and `resetMockActions` calls it between tests.
 
+import { minimatch } from 'minimatch';
 import type { Crumb, Delta, DiskUsage, NodeId, NodeKind, NodeView, ScanStatus } from '../lib/ipc';
 
 /** Root of the fixture tree; `default_root` returns it in mock mode. */
@@ -279,6 +280,8 @@ function copyOf(nodes: readonly FixtureNode[]): FixtureNode[] {
  */
 export let fixtureNodes: readonly FixtureNode[] = copyOf(SCANNED);
 
+const removed = new Set<string>();
+let filtered = false;
 let byPath = new Map(fixtureNodes.map((node) => [node.path, node]));
 
 /** The node at an absolute or root-relative path; throws for a path outside the fixture. */
@@ -301,6 +304,7 @@ export const previousSizes: ReadonlyMap<string, number> = new Map(
 );
 
 function deltaOf(node: FixtureNode): number | null {
+  if (filtered) return null;
   const before = previousSizes.get(node.path);
   return before === undefined ? null : node.size - before;
 }
@@ -387,6 +391,7 @@ const GROWERS: readonly Delta[] = computeGrowers();
  * these numbers, and a path a batch deleted still reports the size the scan recorded.
  */
 export function fixtureGrowers(): Delta[] {
+  if (filtered) return [];
   return GROWERS.map((grower) => ({ ...grower }));
 }
 
@@ -401,7 +406,7 @@ export function fixtureDisk(): DiskUsage {
 export function fixtureStatusDone(): ScanStatus {
   return {
     state: 'done',
-    root: FIXTURE_ROOT,
+    root: fixtureNodes[0].path,
     // The three `patched_stats` reads from the tree, from where it reads them: the root's
     // own file count, the directories still in the arena, and the root's size.
     files: fixtureNodes[0].fileCount,
@@ -411,12 +416,14 @@ export function fixtureStatusDone(): ScanStatus {
     // `stats.errors` through untouched. Deleting a folder the walker could not read does not
     // unmake the moment it could not read it, so this counts over `SCANNED`, the tree as it
     // was walked, and not over the one a batch has since taken rows out of.
-    errors: SCANNED.filter((node) => node.error === PERMISSION_DENIED).length + PARTIAL_READ_ERRORS,
+    errors: filtered
+      ? fixtureNodes.filter((node) => node.error !== null).length
+      : SCANNED.filter((node) => node.error === PERMISSION_DENIED).length + PARTIAL_READ_ERRORS,
     currentPath: '',
     durationMs: SCAN_DURATION_MS,
     error: null,
-    hasPrevious: true,
-    previousTakenAt: PREVIOUS_TAKEN_AT,
+    hasPrevious: !filtered,
+    previousTakenAt: filtered ? null : PREVIOUS_TAKEN_AT,
   };
 }
 
@@ -469,7 +476,7 @@ function removeSubtree(node: FixtureNode): void {
  * arena and not a window onto the new one. Both of those are the app's own behaviour, and
  * until the fixture did this no UI test could see either.
  */
-function renumberTree(): void {
+function renumberTree(root = fixtureNodes[0]): void {
   const old = fixtureNodes;
   const nodes: FixtureNode[] = [];
   const pending: Array<{ id: NodeId; children: readonly NodeId[] }> = [];
@@ -479,7 +486,7 @@ function renumberTree(): void {
     pending.push({ id, children: node.children });
     return id;
   };
-  place(old[0], null);
+  place(root, null);
   for (let next = 0; next < pending.length; next += 1) {
     const { id, children } = pending[next];
     for (const child of children.map((childId) => old[childId]).sort(bySizeThenName)) {
@@ -506,6 +513,7 @@ function renumberTree(): void {
  */
 export function patchTree(gone: readonly FixtureNode[], touched: boolean): void {
   for (const node of gone) {
+    removed.add(node.path);
     removeSubtree(node);
   }
   if (touched) {
@@ -515,6 +523,39 @@ export function patchTree(gone: readonly FixtureNode[], touched: boolean): void 
 
 /** Every node back as the fixture was built. Half of `resetMockActions`. */
 export function resetFixtureTree(): void {
+  removed.clear();
+  filtered = false;
+  restoreTree();
+}
+
+function restoreTree(): void {
   fixtureNodes = copyOf(SCANNED);
   byPath = new Map(fixtureNodes.map((node) => [node.path, node]));
+}
+
+// Each new scan starts from the disk, including previous deletions. Filters never
+// change that disk, so removing one brings hidden files back on the next scan.
+export function scanFixture(root: string, exclusions: string[]): void {
+  restoreTree();
+  filtered = root !== FIXTURE_ROOT || exclusions.length > 0;
+  const start = fixtureNode(root);
+  for (const node of fixtureNodes) {
+    if (!byPath.has(node.path) || !node.path.startsWith(root + '/')) continue;
+    const relative = node.path.slice(root.length + 1);
+    if (
+      removed.has(node.path) ||
+      exclusions.some((pattern) =>
+        minimatch(relative, pattern, {
+          matchBase: true,
+          dot: true,
+          noext: true,
+          nonegate: true,
+          nobrace: true,
+          nocomment: true,
+        }),
+      )
+    )
+      removeSubtree(node);
+  }
+  renumberTree(start);
 }

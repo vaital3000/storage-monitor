@@ -115,6 +115,7 @@ mod tests {
         )
         .flatten();
         ScanResult {
+            filters: Default::default(),
             root: "/root".into(),
             started_at: Utc::now(),
             duration_ms: 1,

@@ -53,6 +53,7 @@ interface ConfirmDeleteDialogProps {
    * confirm button is disabled on open either way.
    */
   initialMode?: DeletionMode;
+  hasExclusions?: boolean;
   onConfirm: (mode: DeletionMode) => void;
   /**
    * Asks the caller to unmount the dialog. It says nothing about whether a batch ran —
@@ -247,6 +248,7 @@ export default function ConfirmDeleteDialog({
   questions,
   status,
   initialMode = 'trash',
+  hasExclusions = false,
   onConfirm,
   onClose,
 }: ConfirmDeleteDialogProps) {
@@ -456,6 +458,11 @@ export default function ConfirmDeleteDialog({
               </p>
             </fieldset>
 
+            {hasExclusions && (
+              <p className="text-sm text-amber-800 dark:text-amber-300">
+                Removing a folder also removes files excluded from the scan.
+              </p>
+            )}
             {needsAck && (
               <label className="flex items-center gap-2 text-sm">
                 <input

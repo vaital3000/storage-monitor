@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Breadcrumbs from '../components/Breadcrumbs';
 import Button from '../components/Button';
+import { useSettings } from '../hooks/useSettings';
 import ConfirmDeleteDialog, { type BatchStatus } from '../components/ConfirmDeleteDialog';
 import DiskUsageBar from '../components/DiskUsageBar';
 import EmptyState from '../components/EmptyState';
@@ -227,6 +228,7 @@ function SelectionBar({
   busy,
   error,
   onDelete,
+  defaultMode,
   onDismiss,
 }: {
   summary: string;
@@ -234,6 +236,7 @@ function SelectionBar({
   ticked: number;
   busy: boolean;
   error: string | null;
+  defaultMode: DeletionMode;
   onDelete: (mode: DeletionMode) => void;
   onDismiss: () => void;
 }) {
@@ -261,16 +264,16 @@ function SelectionBar({
       )}
       <div className="ml-auto flex shrink-0 gap-2">
         {error !== null && <Button onClick={onDismiss}>Dismiss</Button>}
-        <Button disabled={busy || ticked === 0} onClick={() => onDelete('trash')}>
-          Move to Trash
-        </Button>
-        <Button
-          variant="danger"
-          disabled={busy || ticked === 0}
-          onClick={() => onDelete('permanent')}
-        >
-          Delete permanently
-        </Button>
+        {([defaultMode, defaultMode === 'trash' ? 'permanent' : 'trash'] as const).map((mode) => (
+          <Button
+            key={mode}
+            variant={mode === 'permanent' ? 'danger' : 'secondary'}
+            disabled={busy || ticked === 0}
+            onClick={() => onDelete(mode)}
+          >
+            {mode === 'trash' ? 'Move to Trash' : 'Delete permanently'}
+          </Button>
+        ))}
       </div>
     </div>
   );
@@ -294,6 +297,7 @@ function FailedState({ error, onRetry }: { error: string | null; onRetry: () => 
 }
 
 export default function ExplorerPage() {
+  const settings = useSettings();
   const scan = useScan();
   const { status, generation, hasResult } = scan;
   const isKeyboard = useKeyboardInput();
@@ -538,6 +542,7 @@ export default function ExplorerPage() {
   if (status.state === 'idle') {
     return (
       <EmptyState
+        custom={settings.data?.settings.defaultRoot != null}
         root={root.data}
         error={root.error === null ? undefined : String(root.error)}
         onScan={() => void scan.start()}
@@ -591,6 +596,7 @@ export default function ExplorerPage() {
             ticked={ticked.length}
             busy={checking}
             error={pending?.phase === 'previewFailed' ? pending.message : null}
+            defaultMode={settings.data?.settings.deletionMode ?? 'trash'}
             onDelete={askToDelete}
             onDismiss={() => setDeletion(null)}
           />
@@ -622,6 +628,7 @@ export default function ExplorerPage() {
           // the mode the guards happened to be called with.
           questions={questionsFromPreview(pending.preview)}
           status={pending.status}
+          hasExclusions={Boolean(settings.data?.settings.exclusions.length)}
           initialMode={pending.mode}
           onConfirm={runDeletion}
           // "Unmount me", in every phase, and no claim about whether a batch ran — this

@@ -31,7 +31,7 @@ export const PAGES: readonly PageEntry[] = [
   { id: 'explorer', label: 'Explorer', icon: FolderTree, available: true },
   { id: 'cleanup', label: 'Cleanup', icon: Sparkles, available: false },
   { id: 'activity', label: 'Activity', icon: Activity, available: true },
-  { id: 'settings', label: 'Settings', icon: Settings, available: false },
+  { id: 'settings', label: 'Settings', icon: Settings, available: true },
 ];
 
 export const DEFAULT_PAGE: PageId = 'explorer';

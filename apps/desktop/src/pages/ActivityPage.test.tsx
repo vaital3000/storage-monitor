@@ -412,11 +412,13 @@ describe('ActivityPage', () => {
       expect(title.closest('tr')).toHaveTextContent('Nothing is there any more');
     });
 
-    it('names the home folder where a line of the Explorer names the scanned folder', async () => {
+    it('names the allowed folders where a line of the Explorer names the scanned folder', async () => {
       record({ result: 'skipped', detail: 'outsideRoots', bytes: 0, source });
       show();
       await screen.findByTitle('old.object');
-      expect(screen.getByTestId('activity-detail')).toHaveTextContent('Outside the home folder');
+      expect(screen.getByTestId('activity-detail')).toHaveTextContent(
+        'Outside the allowed folders',
+      );
     });
   });
 });

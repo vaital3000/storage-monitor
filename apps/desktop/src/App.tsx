@@ -6,6 +6,7 @@ import { DEFAULT_PAGE, PAGES, pageEntry, type PageId } from './lib/pages';
 import ActivityPage from './pages/ActivityPage';
 import CleanupPage from './pages/CleanupPage';
 import ExplorerPage from './pages/ExplorerPage';
+import SettingsPage from './pages/SettingsPage';
 import PlaceholderPage from './pages/PlaceholderPage';
 
 export default function App() {
@@ -37,6 +38,8 @@ export default function App() {
         <ActivityPage />
       ) : page === 'cleanup' ? (
         <CleanupPage />
+      ) : page === 'settings' ? (
+        <SettingsPage hasDemo={modules.data?.some((module) => module.id === 'demo') ?? false} />
       ) : (
         <PlaceholderPage title={pageEntry(page).label} />
       )}

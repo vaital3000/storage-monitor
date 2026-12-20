@@ -41,6 +41,12 @@ impl BatchLock {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub(crate) fn try_enter(&self) -> Result<MutexGuard<'_, ()>, String> {
+        self.0
+            .try_lock()
+            .map_err(|_| "Wait for cleanup to finish before saving settings.".to_owned())
+    }
+
     /// Whether a batch is running right now. Tests assert through it that the queue is held
     /// for the whole of [`run_batch`], which is the part no observer can see from outside.
     #[cfg(test)]
@@ -243,7 +249,7 @@ fn plan_for(manager: &ScanManager, paths: &[PathBuf], mode: Mode) -> Plan {
 /// would pass for everything on the machine, and the `debug_assert` that says so is gone in
 /// a release build.
 fn limits_of(manager: &ScanManager) -> Option<Limits> {
-    manager.root().map(Limits::for_scan_root)
+    manager.limits()
 }
 
 /// The paths of the batch whose branch on disk may have changed, in the spelling the caller

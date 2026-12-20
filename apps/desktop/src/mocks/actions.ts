@@ -91,6 +91,12 @@ export function shieldedFor(home: string): string[] {
   ];
 }
 
+// The mock picker offers Downloads, already inside home. Saving it protects the folder itself.
+let savedFolders: string[] = [];
+export function protectFolders(folders: string[]): void {
+  savedFolders = folders;
+}
+
 /** Where a batch may delete: `Limits`, built once for a scan and handed to every entry. */
 export interface Limits {
   /** The scan root: rules 4 and 5 measure every entry against it. */
@@ -155,7 +161,10 @@ export function checkPath(
   }
   const judged = `/${resolved.join('/')}`;
   // 4. The root itself and every ancestor of it.
-  if (isAtOrUnder(limits.root, judged)) {
+  if (
+    isAtOrUnder(limits.root, judged) ||
+    savedFolders.some((folder) => isAtOrUnder(folder, judged))
+  ) {
     return { reason: 'isRoot' };
   }
   // 5. Component-wise, so `/h/ab` is not inside `/h/a`.

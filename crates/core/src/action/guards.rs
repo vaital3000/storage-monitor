@@ -95,6 +95,10 @@ pub struct Limits {
     /// not need to be — rule 4 reaches a shielded path that is the root or above it first,
     /// and rule 5 reaches one that is outside it.
     shielded: Vec<PathBuf>,
+    // Saved folders stay protected even inside another root.
+    protected: Vec<PathBuf>,
+    additional: Vec<PathBuf>,
+    active: Option<PathBuf>,
 }
 
 impl Limits {
@@ -142,6 +146,9 @@ impl Limits {
             root_as_given,
             denied,
             shielded: Vec::new(),
+            protected: Vec::new(),
+            additional: Vec::new(),
+            active: None,
         }
     }
 
@@ -163,10 +170,42 @@ impl Limits {
     ///
     /// [`Self::for_scan_root`] of the home, with the home a caller hands over rather than
     /// the one `paths::` reports — so that a test passes a temporary one, and the denylist
-    /// it gets is the one of that folder. Settings replaces the single root with a list of
-    /// them in phase 2c.
+    /// it gets is the one of that folder.
     pub fn for_home(home: PathBuf) -> Self {
         Self::with_home(home.clone(), Some(home))
+    }
+
+    /// Keep the home denylist across all saved roots. Building independent limits
+    /// for each folder would silently unlock a selected system or Keychains folder.
+    /// The one exception is the mount container. A selected drive grants access
+    /// only below its own root, and never to other drives.
+    pub fn for_roots(home: &Path, folders: &[PathBuf]) -> Self {
+        let mut limits = Self::for_home(home.to_owned());
+        for folder in folders {
+            limits.protected.push(folder.clone());
+            if !folder.starts_with(&limits.root) && Self::available_folder(home, folder) {
+                if folder.starts_with("/Volumes") {
+                    limits.denied.retain(|d| d != Path::new("/Volumes"));
+                }
+                limits.additional.push(folder.clone());
+            }
+        }
+        limits
+    }
+
+    pub fn available_folder(home: &Path, path: &Path) -> bool {
+        path.is_absolute()
+            && !home.starts_with(path)
+            && !matches!(path.to_str(), Some("/Volumes" | "/Users"))
+            && path.parent().is_some()
+            && path.is_dir()
+            && path.canonicalize().is_ok_and(|resolved| resolved == path)
+    }
+
+    /// Explorer can act only inside the folder it scanned.
+    pub fn within(mut self, root: PathBuf) -> Self {
+        self.active = Some(root);
+        self
     }
 
     /// The seam of [`Self::for_scan_root`]: tests pass a temporary directory as the home
@@ -237,11 +276,23 @@ impl Limits {
         // 4. The root itself and every ancestor of it (`starts_with` includes equality), in
         //    both spellings: a symlinked root has to recognise itself, or deleting the root
         //    row would come back as `OutsideRoots` — true, and no help to anyone.
-        if self.root.starts_with(&judged) || self.root_as_given.starts_with(&judged) {
+        if self.root.starts_with(&judged)
+            || self.root_as_given.starts_with(&judged)
+            || self.protected.iter().any(|root| root.starts_with(&judged))
+        {
             return Err(BlockReason::IsRoot);
         }
         // 5. Component-wise, so `/h/ab` is not inside `/h/a`.
-        if !judged.starts_with(&self.root) {
+        if self
+            .active
+            .as_ref()
+            .is_some_and(|root| !judged.starts_with(root))
+        {
+            return Err(BlockReason::OutsideRoots);
+        }
+        if !judged.starts_with(&self.root)
+            && !self.additional.iter().any(|root| judged.starts_with(root))
+        {
             return Err(BlockReason::OutsideRoots);
         }
         // 6. The denied entry itself (equality again) and everything below it.

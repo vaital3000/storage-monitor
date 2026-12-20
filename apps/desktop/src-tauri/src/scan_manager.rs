@@ -60,6 +60,7 @@ struct Inner {
     /// Bumped by every `start`, so the ticker of an earlier scan stops.
     generation: u64,
     root: Option<PathBuf>,
+    scope: Option<(PathBuf, Vec<PathBuf>)>,
     progress: Arc<ScanProgress>,
     started: Option<Instant>,
     duration_ms: u64,
@@ -111,14 +112,57 @@ impl ScanManager {
         self.lock().root.clone()
     }
 
-    /// Starts a scan of `root` on a worker thread. The status is emitted as
-    /// `scan:progress` every [`PROGRESS_INTERVAL`] while the scan runs and once as
-    /// `scan:done` when it is over, whatever the outcome. Both events are emitted
-    /// while the manager is locked, so nothing follows `scan:done`.
+    pub fn limits(&self) -> Option<storage_monitor_core::action::Limits> {
+        use storage_monitor_core::action::Limits;
+        let (root, scope) = {
+            let inner = self.lock();
+            (inner.root.clone()?, inner.scope.clone())
+        };
+        match scope {
+            None => Some(Limits::for_scan_root(root)),
+            Some((home, folders)) => {
+                if root != home && !Limits::available_folder(&home, &root) {
+                    return None;
+                }
+                let active = root.canonicalize().ok()?;
+                Some(Limits::for_roots(&home, &folders).within(active))
+            }
+        }
+    }
+
+    /// Called only between scans when the window changes its folder list or filters.
+    pub fn clear(&self) {
+        let mut inner = self.lock();
+        let generation = inner.generation + 1;
+        let old = std::mem::replace(
+            &mut *inner,
+            Inner {
+                generation,
+                ..Default::default()
+            },
+        );
+        drop(inner);
+        drop(old);
+    }
+
+    #[cfg(test)]
     pub fn start(
         &self,
         emitter: Arc<dyn StatusEmitter>,
         root: PathBuf,
+    ) -> Result<ScanStatus, String> {
+        self.start_configured(emitter, scan_options(root), None)
+    }
+
+    /// Starts a scan of `root` on a worker thread. The status is emitted as
+    /// `scan:progress` every [`PROGRESS_INTERVAL`] while the scan runs and once as
+    /// `scan:done` when it is over, whatever the outcome. Both events are emitted
+    /// while the manager is locked, so nothing follows `scan:done`.
+    pub fn start_configured(
+        &self,
+        emitter: Arc<dyn StatusEmitter>,
+        options: ScanOptions,
+        scope: Option<(PathBuf, Vec<PathBuf>)>,
     ) -> Result<ScanStatus, String> {
         let (progress, generation, previous) = {
             let mut inner = self.lock();
@@ -132,7 +176,8 @@ impl ScanManager {
                 Inner {
                     state: ScanState::Running,
                     generation,
-                    root: Some(root.clone()),
+                    root: Some(options.root.clone()),
+                    scope,
                     progress: Arc::clone(&progress),
                     started: Some(Instant::now()),
                     ..Inner::default()
@@ -145,7 +190,7 @@ impl ScanManager {
         let worker = {
             let manager = self.clone();
             let emitter = Arc::clone(&emitter);
-            move || manager.run(root, &progress, &*emitter)
+            move || manager.run(options, &progress, &*emitter)
         };
         if let Err(err) = thread::Builder::new().name("scan".into()).spawn(worker) {
             let message = format!("cannot start the scan thread: {err}");
@@ -308,6 +353,7 @@ impl ScanManager {
         };
         let tree = replace_subtrees(&current.tree, patches);
         let patched = ScanResult {
+            filters: current.filters.clone(),
             root: current.root.clone(),
             started_at: current.started_at,
             duration_ms: current.duration_ms,
@@ -333,10 +379,9 @@ impl ScanManager {
     /// `Failed` state, so the manager can never be stuck in `Running`. The scan and the
     /// store run unlocked; `scan:done` is emitted under the lock, so a ticker that wakes
     /// up afterwards finds the scan over and stays quiet.
-    fn run(&self, root: PathBuf, progress: &ScanProgress, emitter: &dyn StatusEmitter) {
+    fn run(&self, options: ScanOptions, progress: &ScanProgress, emitter: &dyn StatusEmitter) {
         let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
-            scan(&scan_options(root), progress)
-                .map(|result| Finished::persist(result, &self.snapshots_dir))
+            scan(&options, progress).map(|result| Finished::persist(result, &self.snapshots_dir))
         }));
         let mut inner = self.lock();
         match outcome {
@@ -386,12 +431,15 @@ impl Finished {
             };
         }
         let store = SnapshotStore::new(snapshots_dir.to_path_buf());
-        let previous = store.latest_for(&result.root).unwrap_or_else(|err| {
-            eprintln!("cannot load the previous snapshot: {err}");
-            None
-        });
+        let filters = result.filters.patterns();
+        let previous = store
+            .latest_matching(&result.root, &filters)
+            .unwrap_or_else(|err| {
+                eprintln!("cannot load the previous snapshot: {err}");
+                None
+            });
         let current = Snapshot::from_result(&result, DEFAULT_FILE_THRESHOLD);
-        if let Err(err) = store.save(&current) {
+        if let Err(err) = store.save_filtered(&current, &filters) {
             eprintln!("cannot save the snapshot: {err}");
         }
         if let Err(err) = store.prune(DEFAULT_KEEP) {
@@ -514,7 +562,8 @@ impl TreeState {
 /// that *is* gone is not a failure: it comes back as `None`, which is the patch that drops
 /// the branch.
 fn rescan_targets(result: &ScanResult, ids: &[NodeId]) -> (Vec<(NodeId, Option<Tree>)>, bool) {
-    let options = scan_options(result.root.clone());
+    let mut options = scan_options(result.root.clone());
+    options.filters = result.filters.clone();
     let mut patches = Vec::with_capacity(ids.len());
     let mut complete = true;
     for &id in ids {
@@ -686,6 +735,31 @@ mod tests {
                     .collect()
             })
             .unwrap()
+    }
+
+    #[test]
+    fn changing_scope_discards_the_tree_and_keeps_generation_monotonic() {
+        let data = tempfile::tempdir().unwrap();
+        let root = fixture();
+        let manager = manager_in(data.path());
+        let mut options = ScanOptions::new(root.path().to_owned());
+        options.filters = storage_monitor_core::settings::Settings {
+            exclusions: vec!["a".into()],
+            ..Default::default()
+        }
+        .filters(root.path())
+        .unwrap();
+        manager
+            .start_configured(Arc::new(Events::default()), options, None)
+            .unwrap();
+        let done = wait_until_finished(&manager);
+        assert_eq!(done.state, ScanState::Done);
+        assert!(root_child(&manager, "a").is_none());
+        let generation = manager.generation();
+        manager.clear();
+        assert!(manager.root().is_none());
+        assert_eq!(manager.status().state, ScanState::Idle);
+        assert!(manager.generation() > generation);
     }
 
     #[test]
@@ -894,6 +968,7 @@ mod tests {
         .flatten()
         .0;
         let result = ScanResult {
+            filters: Default::default(),
             root: "/root".into(),
             started_at: Utc::now(),
             duration_ms: 1,
@@ -924,6 +999,7 @@ mod tests {
             .flatten()
             .0;
             ScanResult {
+                filters: Default::default(),
                 root: "/root".into(),
                 started_at: Utc::now(),
                 duration_ms: 1,

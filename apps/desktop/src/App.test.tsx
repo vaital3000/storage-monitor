@@ -25,7 +25,7 @@ describe('App', () => {
     await waitFor(() => expect(screen.getByTestId('version')).toHaveTextContent('Error: boom'));
   });
 
-  it('lists the five sections: three that open, the rest disabled and marked "soon"', async () => {
+  it('lists the five sections: four that open, the rest disabled and marked "soon"', async () => {
     installIpcMock();
     renderWithClient(<App />);
     const nav = screen.getByRole('navigation', { name: 'Sections' });
@@ -40,7 +40,8 @@ describe('App', () => {
     const activity = within(nav).getByRole('button', { name: 'Activity' });
     expect(activity).toBeEnabled();
     expect(activity).not.toHaveAttribute('aria-current');
-    for (const label of ['Overview', 'Settings']) {
+    expect(within(nav).getByRole('button', { name: 'Settings' })).toBeEnabled();
+    for (const label of ['Overview']) {
       const button = within(nav).getByRole('button', { name: `${label} soon` });
       expect(button).toBeDisabled();
       expect(button).not.toHaveAttribute('aria-disabled');
@@ -86,7 +87,7 @@ describe('App', () => {
     renderWithClient(<App />);
     expect(await screen.findByRole('button', { name: 'Scan' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Settings soon' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Overview soon' }));
     expect(screen.getByRole('button', { name: 'Scan' })).toBeInTheDocument();
     expect(screen.queryByText('Coming in a later phase')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Explorer' })).toHaveAttribute(

@@ -30,8 +30,8 @@ const DAY_MS = 86_400_000;
 /** The instant the mock's sandbox was seeded, and the "now" its verdicts are read at. */
 const SEEDED_AT = Date.UTC(2026, 8, 18, 9, 30);
 
-/** `STALE_AFTER_DAYS` of the demo module. */
-const STALE_AFTER_DAYS = 30;
+/** The threshold from the saved preferences. */
+let staleAfterDays = 30;
 
 /** One entry of the demo's seed, with what the walk of the Rust module reports about it. */
 interface Seeded {
@@ -108,12 +108,12 @@ function days(n: number): string {
   return countLabel(n, 'day');
 }
 
-/** `verdict` of the demo module: a mark wins over any age; then 30 days untouched is Safe. */
+/** `verdict` of the demo module: a mark wins over any age; then the saved age threshold applies. */
 function verdict(ageDays: number, keep: boolean): Verdict {
   if (keep) {
     return { level: 'keep', reasons: [{ code: 'marked-keep', text: 'It holds a KEEP file' }] };
   }
-  if (ageDays >= STALE_AFTER_DAYS) {
+  if (ageDays >= staleAfterDays) {
     return {
       level: 'safe',
       reasons: [{ code: 'stale', text: `Not modified for ${days(ageDays)}` }],
@@ -387,8 +387,14 @@ export function setMockModuleUnavailable(id: string, reason: string | null): voi
   else unavailable.set(id, reason);
 }
 
+export function applyModuleSettings(days: number): void {
+  staleAfterDays = days;
+  modules = freshModules();
+}
+
 /** Every module idle again, the sandbox whole, no failures, no pending discovery. */
 export function resetMockModules(): void {
+  staleAfterDays = 30;
   for (const timer of timers) {
     clearTimeout(timer);
   }
