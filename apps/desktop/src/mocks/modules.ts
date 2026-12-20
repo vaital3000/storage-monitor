@@ -14,6 +14,7 @@ import {
   type Settings,
   MODULES_STATE_EVENT,
   type ActionOption,
+  type CleanupRequest,
   type Item,
   type ModuleStatus,
   type ModuleView,
@@ -283,7 +284,23 @@ export function publish(event: string, payload: unknown): void {
 }
 
 /** `view` of the manager: the totals are over the items it holds. */
+function candidates(module: MockModule): Item[] {
+  if (module.status !== 'ready') return [];
+  return (module.items ?? []).filter(
+    (i) => i.kind !== 'maintenance' && i.verdict.level === 'safe' && i.actions.length > 0,
+  );
+}
+
+export function mockSafeCleanupRequests(): CleanupRequest[] {
+  return modules.flatMap(candidates).map(({ id, actions: [action] }) => ({
+    item: id,
+    action: action.id,
+    options: action.options.filter((o) => o.default && !o.force).map((o) => o.id),
+  }));
+}
+
 function viewOf(module: MockModule): ModuleView {
+  const eligible = candidates(module);
   const items = module.items ?? [];
   return {
     id: module.id,
@@ -300,6 +317,8 @@ function viewOf(module: MockModule): ModuleView {
     reason: module.reason,
     itemCount: items.filter((item) => item.kind !== 'maintenance').length,
     totalBytes: items.reduce((sum, item) => sum + item.size.bytes, 0),
+    reclaimableCount: eligible.length,
+    reclaimableBytes: eligible.reduce((total, i) => total + i.actions[0].estimatedFree, 0),
     safeBytes: items
       .filter((item) => item.verdict.level === 'safe')
       .reduce((sum, item) => sum + item.size.bytes, 0),

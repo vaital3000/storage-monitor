@@ -178,6 +178,21 @@ describe('useScan', () => {
     expect(result.current.status).toEqual(progress);
   });
 
+  it('keeps a completed comparison when the scan finishes before start replies', async () => {
+    const { result } = renderScan();
+    await ready(result);
+    const release = holdReply('scan_start');
+    let starting!: Promise<void>;
+    act(() => {
+      starting = result.current.start();
+    });
+    await waitFor(() => expect(result.current.hasResult).toBe(true));
+    const done = result.current.status;
+    release();
+    await act(() => starting);
+    expect(result.current.status).toEqual(done);
+  });
+
   it('ignores cancel while no scan is running', async () => {
     const { result } = renderScan();
     await ready(result);

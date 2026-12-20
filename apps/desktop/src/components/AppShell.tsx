@@ -24,7 +24,9 @@ export default function AppShell({
       <TitleBar title="Storage Monitor" />
       <div className="flex min-h-0 flex-1">
         <Sidebar page={page} pages={pages} onNavigate={onNavigate} versionLabel={versionLabel} />
-        <main className="min-w-0 flex-1 overflow-y-auto">{children}</main>
+        <main key={page} className="min-w-0 flex-1 overflow-y-auto">
+          {children}
+        </main>
       </div>
     </div>
   );

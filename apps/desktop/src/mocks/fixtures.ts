@@ -424,6 +424,7 @@ export function fixtureStatusDone(): ScanStatus {
     error: null,
     hasPrevious: !filtered,
     previousTakenAt: filtered ? null : PREVIOUS_TAKEN_AT,
+    startedAt: new Date(SCANNED_AT * 1000).toISOString(),
   };
 }
 

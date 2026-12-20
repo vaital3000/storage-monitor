@@ -3,7 +3,7 @@ import type { ButtonHTMLAttributes } from 'react';
 type Variant = 'primary' | 'secondary' | 'danger';
 
 const BASE =
-  'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium transition-colors ' +
+  'inline-flex min-h-7 items-center justify-center gap-1.5 rounded-lg px-3 py-1 text-sm font-medium transition-colors ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 ' +
   'disabled:cursor-default disabled:opacity-50';
 

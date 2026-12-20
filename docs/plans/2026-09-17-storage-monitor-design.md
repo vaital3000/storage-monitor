@@ -344,7 +344,8 @@ Screens:
 
 - **Overview**: disk used and free, "reclaimable now" with a per-module
   breakdown, top growers since the previous snapshot, scan status and
-  timestamp, "Clean everything safe".
+  timestamp, "Clean everything safe". See [ADR 0013](../adr/0013-overview.md)
+  for module scope, individual action estimates and snapshot navigation.
 - **Explorer**: treemap with drill-down plus a directory table with
   breadcrumbs, size, delta versus the previous snapshot, "Reveal in Finder",
   "Move to Trash" for arbitrary folders.
@@ -426,7 +427,7 @@ The repository must be operable by an agent without a human explaining it:
 | 3 | git-worktrees module, `Presentation` and module pages, CLI `clean` | Linked checkout discovery, guarded cleanup and opt-in PR lookup. See [ADR 0010](../adr/0010-git-worktrees.md). |
 | 4 | docker module | Local Docker context, guarded removal and standalone prune previews. See [ADR 0011](../adr/0011-local-docker-cleanup.md). |
 | 5 | xcode module | DerivedData, simulators, runtimes, archives, device support and caches. See [ADR 0012](../adr/0012-xcode-cleanup.md). |
-| 6 | Overview with deltas, polish, README with screenshots | `v1.0.0` |
+| 6 | Overview with deltas, polish, README with screenshots | Overview opens on launch and shares the cleanup preview. See [ADR 0013](../adr/0013-overview.md). Release target `v1.0.0`. |
 
 ## 15. Backlog (v2)
 

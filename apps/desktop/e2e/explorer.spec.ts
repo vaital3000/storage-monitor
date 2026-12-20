@@ -54,6 +54,7 @@ function bar(page: Page): Locator {
 /** Opens the app, starts a scan and waits for the table of the root. */
 async function scan(page: Page): Promise<void> {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Explorer', exact: true }).click();
   await page.getByRole('button', { name: 'Scan', exact: true }).click();
   await expect(page.getByRole('table')).toBeVisible();
 }
@@ -76,6 +77,7 @@ test('scans the home folder: empty state, progress, summary, table and treemap',
   page,
 }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Explorer', exact: true }).click();
   await expect(page.getByText(ROOT, { exact: true })).toBeVisible();
   await expect(page.getByText(/Scans the home folder/)).toBeVisible();
   await expect(page.getByRole('table')).toBeHidden();
@@ -175,6 +177,7 @@ test('reveals a row in Finder from the button that shows fully on hover', async 
 
 test('cancelling a scan keeps the partial results and says so', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Explorer', exact: true }).click();
   await page.getByRole('button', { name: 'Scan', exact: true }).click();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.getByText('Scan cancelled: partial results.')).toBeVisible();
@@ -283,6 +286,7 @@ test.describe('screenshots for the PR', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
   test('explorer.png (light) and explorer-dark.png (dark)', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1100 });
     await page.emulateMedia({ colorScheme: 'light' });
     await scan(page);
     await expect(page.getByTestId('treemap').locator('canvas')).toBeVisible();
@@ -290,7 +294,11 @@ test.describe('screenshots for the PR', () => {
     await page.screenshot({ path: test.info().outputPath('explorer.png'), fullPage: true });
 
     await page.emulateMedia({ colorScheme: 'dark' });
-    await page.screenshot({ path: test.info().outputPath('explorer-dark.png'), fullPage: true });
+    await page.screenshot({
+      animations: 'disabled',
+      path: test.info().outputPath('explorer-dark.png'),
+      fullPage: true,
+    });
   });
 
   /**

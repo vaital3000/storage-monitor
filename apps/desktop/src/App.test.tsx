@@ -25,29 +25,18 @@ describe('App', () => {
     await waitFor(() => expect(screen.getByTestId('version')).toHaveTextContent('Error: boom'));
   });
 
-  it('lists the five sections: four that open, the rest disabled and marked "soon"', async () => {
+  it('starts on Overview and makes every registered section available', async () => {
     installIpcMock();
     renderWithClient(<App />);
-    const nav = screen.getByRole('navigation', { name: 'Sections' });
-    expect(within(nav).getAllByRole('button')).toHaveLength(5);
-    // Cleanup opens once the build is known to ship a module, which the mock's does.
-    expect(await within(nav).findByRole('button', { name: 'Cleanup' })).toBeEnabled();
-    const explorer = within(nav).getByRole('button', { name: 'Explorer' });
-    expect(explorer).toHaveAttribute('aria-current', 'page');
-    expect(explorer).toBeEnabled();
-    // Activity ships with the deletion it records, so it is a section that opens and
-    // carries no badge.
-    const activity = within(nav).getByRole('button', { name: 'Activity' });
-    expect(activity).toBeEnabled();
-    expect(activity).not.toHaveAttribute('aria-current');
-    expect(within(nav).getByRole('button', { name: 'Settings' })).toBeEnabled();
-    for (const label of ['Overview']) {
-      const button = within(nav).getByRole('button', { name: `${label} soon` });
-      expect(button).toBeDisabled();
-      expect(button).not.toHaveAttribute('aria-disabled');
+    const nav = within(screen.getByRole('navigation', { name: 'Sections' }));
+    expect(nav.getAllByRole('button')).toHaveLength(5);
+    expect(nav.getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
+    for (const name of ['Explorer', 'Cleanup', 'Activity', 'Settings']) {
+      const button = await nav.findByRole('button', { name });
+      await waitFor(() => expect(button).toBeEnabled());
       expect(button).not.toHaveAttribute('aria-current');
     }
-    expect(await screen.findByRole('button', { name: 'Scan' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
   });
 
   it('opens the Activity screen from the sidebar, with the record in it', async () => {
@@ -82,33 +71,31 @@ describe('App', () => {
     expect(await screen.findByRole('button', { name: 'Scan' })).toBeInTheDocument();
   });
 
-  it('stays on the Explorer when a section of a later phase is clicked', async () => {
+  it('returns to Overview from Explorer', async () => {
     installIpcMock();
     renderWithClient(<App />);
-    expect(await screen.findByRole('button', { name: 'Scan' })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Overview soon' }));
-    expect(screen.getByRole('button', { name: 'Scan' })).toBeInTheDocument();
-    expect(screen.queryByText('Coming in a later phase')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Explorer' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Explorer' }));
+    expect(await screen.findByText('Scan your home folder')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Overview' }));
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeVisible();
   });
 
-  it('marks Cleanup "soon" in a build that ships no module', async () => {
+  it('disables Cleanup in a build that ships no module', async () => {
     installIpcMock();
     setMockModules(false);
     renderWithClient(<App />);
     expect(await screen.findByRole('button', { name: 'Scan' })).toBeInTheDocument();
-    const cleanup = screen.getByRole('button', { name: 'Cleanup soon' });
+    const cleanup = screen.getByRole('button', { name: 'Cleanup' });
     expect(cleanup).toBeDisabled();
+    expect(await screen.findByText('No cleanup modules available.')).toBeVisible();
   });
 
   it('opens the Cleanup screen from the sidebar', async () => {
     installIpcMock();
     renderWithClient(<App />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Cleanup' }));
+    const cleanup = screen.getByRole('button', { name: 'Cleanup' });
+    await waitFor(() => expect(cleanup).toBeEnabled());
+    fireEvent.click(cleanup);
     expect(screen.getByRole('button', { name: 'Cleanup' })).toHaveAttribute('aria-current', 'page');
     expect(await screen.findByRole('heading', { name: 'Cleanup' })).toBeInTheDocument();
     expect(await screen.findByTestId('item-rows')).toBeInTheDocument();

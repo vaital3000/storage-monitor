@@ -250,7 +250,7 @@ export default function ActivityPage() {
   if (log.isError) {
     return (
       <section className="flex flex-col gap-4 p-5">
-        <h2 className="text-xl font-semibold">Activity</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">Activity</h2>
         {/* Not an empty state. A failed read means the record is unknown, not absent, and
             "No actions yet" over a log full of the user's deletions is the silent loss
             `damaged` exists to prevent, one layer up (`activity_tail`'s `Err` contract). */}
@@ -280,7 +280,7 @@ export default function ActivityPage() {
   return (
     <section className="flex flex-col gap-4 p-5">
       <header className="min-w-0">
-        <h2 className="text-xl font-semibold">Activity</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">Activity</h2>
         {entries.length > 0 && (
           <p data-testid="activity-summary" className="text-sm text-muted tabular-nums">
             {entries.length === LIMIT

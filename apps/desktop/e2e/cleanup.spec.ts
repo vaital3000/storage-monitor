@@ -155,6 +155,7 @@ test('refuses the Keep row until its force option is on', async ({ page }) => {
 
 test.describe('screenshots for the PR', () => {
   test('cleanup.png (ticked rows and the detail panel)', async ({ page }) => {
+    await page.setViewportSize({ width: 1200, height: 670 });
     await cleanup(page);
     await box(page, 'build-cache').check();
     await box(page, 'old.object').check();

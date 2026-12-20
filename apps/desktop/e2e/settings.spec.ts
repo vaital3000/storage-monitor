@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures';
 
-test.use({ viewport: { width: 1180, height: 850 } });
+test.use({ viewport: { width: 1180, height: 1230 } });
 
 test('saved folders and filters apply to scans, and permanent cleanup still needs consent', async ({
   page,
@@ -16,7 +16,9 @@ test('saved folders and filters apply to scans, and permanent cleanup still need
   await button('Save changes').click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await expect(button('Save changes')).toBeDisabled();
-  await page.screenshot({ path: test.info().outputPath('settings.png') });
+  await expect(page.getByLabel('Demo threshold in days')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText(/Choose a folder for Overview and Explorer/)).toBeVisible();
+  await page.screenshot({ animations: 'disabled', path: test.info().outputPath('settings.png') });
   await button('Explorer').click();
   await expect(page.getByText('/Users/demo/Downloads', { exact: true })).toBeVisible();
   await button('Scan').click();

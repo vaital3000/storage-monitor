@@ -37,6 +37,8 @@ pub struct ScanStatus {
     pub error: Option<String>,
     /// A previous snapshot exists, so deltas are available.
     pub has_previous: bool,
+    /// Start of the scan behind the current tree, preserved across patches.
+    pub started_at: Option<DateTime<Utc>>,
     pub previous_taken_at: Option<DateTime<Utc>>,
 }
 
@@ -242,6 +244,10 @@ pub struct ModuleView {
     pub total_bytes: u64,
     /// Over the items whose verdict is Safe: what the module is confident can go.
     pub safe_bytes: u64,
+    /// Ready, individually actionable Safe entries only. These estimates
+    /// follow their default actions, excluding standalone maintenance.
+    pub reclaimable_count: usize,
+    pub reclaimable_bytes: u64,
     /// When the held items were found.
     pub discovered_at: Option<DateTime<Utc>>,
 }
@@ -430,6 +436,7 @@ mod tests {
             duration_ms: 5,
             error: None,
             has_previous: true,
+            started_at: None,
             previous_taken_at: None,
         };
         let json = serde_json::to_value(&status).unwrap();

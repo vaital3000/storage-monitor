@@ -1,50 +1,21 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Button from '../components/Button';
-import ConfirmDeleteDialog, { type BatchStatus } from '../components/ConfirmDeleteDialog';
+import { useCleanupBatch } from '../hooks/useCleanupBatch';
 import ItemDetail from '../components/ItemDetail';
 import ItemTable from '../components/ItemTable';
 import ModulePage from './ModulePage';
 import DockerSummary from '../components/DockerSummary';
 import ModuleStrip from '../components/ModuleStrip';
-import { useSettings } from '../hooks/useSettings';
 import { useModules } from '../hooks/useModules';
-import { questionsFromCleanup, reportFromCleanup, type BatchQuestions } from '../lib/batchQuestion';
 import { countLabel, formatBytes } from '../lib/format';
 import { VERDICT_LABELS } from '../lib/items';
-import {
-  VERDICT_LEVELS,
-  cleanupPreview,
-  cleanupRun,
-  onCleanupProgress,
-  revealInFinder,
-  type CleanupRequest,
-  type DeletionMode,
-  type Item,
-  type VerdictLevel,
-} from '../lib/ipc';
+import { VERDICT_LEVELS, revealInFinder, type Item, type VerdictLevel } from '../lib/ipc';
 import { choiceFor, prune, requestsOf, selectedBytes, type Choice } from '../lib/selection';
 
 /** Safe and Review; Keep is what the design means by "do not offer by default". */
 const DEFAULT_LEVELS: ReadonlySet<VerdictLevel> = new Set(['safe', 'review']);
 
 const ALL_MODULES = 'all';
-
-/**
- * How far this page has got with a batch, from the click to the report — the Explorer's
- * `Deletion` without its scope: an item id does not move when the items are found again,
- * so a question asked before a rediscovery is still a question about the same items.
- */
-type Cleaning =
-  | { phase: 'previewing' }
-  | { phase: 'previewFailed'; message: string }
-  | {
-      phase: 'confirming';
-      /** Captured when the dialog opened: exactly what the user is being asked about. */
-      requests: CleanupRequest[];
-      questions: BatchQuestions;
-      status: BatchStatus;
-    };
 
 /** The items the filters let through, in the order they came: largest first. */
 function filtered(
@@ -118,19 +89,15 @@ function CleanupBar({
  * tick from, a detail panel for the row in focus, and batches through the one confirmation
  * dialog of the app (phase 2b design, section 11).
  */
-export default function CleanupPage() {
-  const settings = useSettings();
-  const client = useQueryClient();
+export default function CleanupPage({
+  initialModule = ALL_MODULES,
+}: { initialModule?: string } = {}) {
   const { modules, items, refresh } = useModules();
   const [levels, setLevels] = useState<ReadonlySet<VerdictLevel>>(DEFAULT_LEVELS);
-  const [module, setModule] = useState<string>(ALL_MODULES);
+  const [module, setModule] = useState<string>(initialModule);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
   const [choices, setChoices] = useState<ReadonlyMap<string, Choice>>(new Map());
   const [focused, setFocused] = useState<string | null>(null);
-  const [cleaning, setCleaning] = useState<Cleaning | null>(null);
-  // The one thing two clicks in one task can both see, as in the Explorer.
-  const running = useRef(false);
-
   const views = useMemo(() => modules.data ?? [], [modules.data]);
   const active = views.find((view) => view.id === module && view.presentation);
   const names = useMemo(() => new Map(views.map((view) => [view.id, view.name])), [views]);
@@ -144,7 +111,9 @@ export default function CleanupPage() {
   // batch is only ever the ticked rows the user can see.
   const ticked = useMemo(() => prune(selection, visible), [selection, visible]);
   const focusedItem = visible.find((item) => item.id === focused) ?? null;
-  const busy = cleaning !== null && cleaning.phase !== 'previewFailed';
+  const { busy, previewError, askAbout, dismiss, dialog } = useCleanupBatch(names, () =>
+    setSelection(new Set()),
+  );
 
   const changeFilters = (nextLevels: ReadonlySet<VerdictLevel>, nextModule: string) => {
     setLevels(nextLevels);
@@ -161,76 +130,6 @@ export default function CleanupPage() {
     changeFilters(next, module);
   };
 
-  const askAbout = (requests: CleanupRequest[]) => {
-    if (requests.length === 0 || busy) return;
-    setCleaning({ phase: 'previewing' });
-    cleanupPreview(requests).then(
-      (previews) =>
-        setCleaning({
-          phase: 'confirming',
-          requests,
-          questions: questionsFromCleanup(previews, names),
-          status: { phase: 'asking' },
-        }),
-      (error: unknown) => setCleaning({ phase: 'previewFailed', message: String(error) }),
-    );
-  };
-
-  /** What a batch that ran leaves for this page and the others to do. */
-  const afterBatch = () => {
-    setSelection(new Set());
-    // The Explorer is unmounted while this page shows, and its tree queries never go stale
-    // by themselves: the splice after this batch moved every id in them, so they are marked
-    // for a refetch the next time the Explorer opens. The modules' own two queries hear the
-    // rediscovery through `modules:state`, and are read again here for the part it cannot
-    // say: what the batch forgot at once.
-    void client.invalidateQueries({ queryKey: ['treeNode'] });
-    void client.invalidateQueries({ queryKey: ['diskUsage'] });
-    void client.invalidateQueries({ queryKey: ['modules'] });
-    void client.invalidateQueries({ queryKey: ['cleanupItems'] });
-  };
-
-  const runCleanup = (mode: DeletionMode) => {
-    if (cleaning?.phase !== 'confirming' || cleaning.status.phase !== 'asking') return;
-    if (running.current) return;
-    running.current = true;
-    const asked = cleaning;
-    setCleaning({ ...asked, status: { phase: 'running' } });
-    let stop: (() => void) | undefined;
-    // The listener first, then the batch: an event sent before anyone listens is lost, and
-    // the first one says which entry the batch is on.
-    void onCleanupProgress((progress) =>
-      setCleaning((current) =>
-        current?.phase === 'confirming' && current.status.phase === 'running'
-          ? { ...current, status: { phase: 'running', progress } }
-          : current,
-      ),
-    )
-      .then((unlisten) => {
-        stop = unlisten;
-        // Only the ready rows in this mode were confirmed. A missing object could
-        // reappear while the dialog is open, including one removed irreversibly.
-        const requests = asked.requests.map((request, index) => {
-          const { status } = asked.questions[mode].rows[index];
-          return status.state === 'blocked' ? { ...request, skipReason: status.reason } : request;
-        });
-        return cleanupRun(requests, mode);
-      })
-      .then(
-        (result) => {
-          setCleaning({ ...asked, status: { phase: 'done', report: reportFromCleanup(result) } });
-          afterBatch();
-        },
-        // A rejection means the batch did not run: nothing to invalidate, and the ticks stay.
-        (error: unknown) =>
-          setCleaning({ ...asked, status: { phase: 'failed', message: String(error) } }),
-      )
-      .finally(() => {
-        stop?.();
-        running.current = false;
-      });
-  };
-
   const requests = requestsOf(visible, ticked, choices);
   const bytes = selectedBytes(visible, ticked, choices);
   const summary =
@@ -244,8 +143,6 @@ export default function CleanupPage() {
       ).length,
     ]),
   );
-
-  const pending = cleaning?.phase === 'confirming' ? cleaning : null;
 
   if (modules.isError) {
     return (
@@ -263,7 +160,7 @@ export default function CleanupPage() {
       // The sidebar keeps this page out of reach in such a build; this is for the one that
       // reaches it anyway, before the list that says so has arrived.
       <section className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
-        <h2 className="text-xl font-semibold">No cleanup modules in this build</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">No cleanup modules in this build</h2>
         <p className="text-sm text-muted">Modules arrive with the next releases.</p>
       </section>
     );
@@ -275,7 +172,7 @@ export default function CleanupPage() {
         {active ? (
           <div className="flex items-center gap-3">
             <Button onClick={() => changeFilters(levels, ALL_MODULES)}>All modules</Button>
-            <h2 className="text-lg font-semibold">{active.name}</h2>
+            <h2 className="text-2xl font-semibold tracking-tight">{active.name}</h2>
             <span className="text-sm text-muted">
               {active.id === 'docker' ? '~' : ''}
               {formatBytes(active.totalBytes)} total · {active.id === 'docker' ? '~' : ''}
@@ -291,7 +188,7 @@ export default function CleanupPage() {
           </div>
         ) : (
           <>
-            <h2 className="text-lg font-semibold">Cleanup</h2>
+            <h2 className="text-2xl font-semibold tracking-tight">Cleanup</h2>
             <ModuleStrip
               modules={views}
               onOpen={(id) => changeFilters(levels, id)}
@@ -381,9 +278,9 @@ export default function CleanupPage() {
         summary={summary}
         ticked={ticked.size}
         busy={busy}
-        error={cleaning?.phase === 'previewFailed' ? cleaning.message : null}
+        error={previewError}
         onClean={() => askAbout(requests)}
-        onDismiss={() => setCleaning(null)}
+        onDismiss={dismiss}
       />
 
       {items.data === undefined ? (
@@ -437,16 +334,7 @@ export default function CleanupPage() {
         </div>
       )}
 
-      {pending !== null && (
-        <ConfirmDeleteDialog
-          hasExclusions={Boolean(settings.data?.settings.exclusions.length)}
-          initialMode={settings.data?.settings.deletionMode}
-          questions={pending.questions}
-          status={pending.status}
-          onConfirm={runCleanup}
-          onClose={() => setCleaning(null)}
-        />
-      )}
+      {dialog}
     </section>
   );
 }
