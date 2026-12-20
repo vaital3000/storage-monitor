@@ -47,7 +47,10 @@ to a prune candidate set can require a refresh and a new preview.
   discards its writable layer. Volumes are independent objects.
 - Removing a volume destroys its contents. Even an unlinked volume can
   contain a database. The volume name and creation time identify the instance.
-- Cache rows are informational. **Prune build cache** runs
+- Overview shows unused build cache separately from the individual cleanup
+  estimate. Open **Docker build cache** to review those entries. Shared
+  entries count towards the number of Safe rows and contribute zero bytes.
+  **Prune build cache** runs
   [builder prune](https://docs.docker.com/reference/cli/docker/builder/prune/)
   with `--all` for all unused cache entries.
 - **Prune dangling images** removes dangling images across the engine.

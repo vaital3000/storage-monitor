@@ -13,6 +13,7 @@ import {
   GitBranch,
   Hammer,
   HardDrive,
+  Layers,
   RefreshCw,
   ScanLine,
   Sparkles,
@@ -52,7 +53,7 @@ const panel =
 const link =
   'inline-flex shrink-0 items-center gap-1 rounded text-sm font-medium text-blue-700 hover:underline disabled:opacity-50 dark:text-blue-400';
 const row =
-  'group flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-2.5 text-left hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:bg-neutral-700/60';
+  'group flex w-full min-w-0 items-center gap-3 rounded-lg px-2 text-left hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:bg-neutral-700/60';
 const errorText = 'break-words text-sm text-red-700 dark:text-red-300';
 const moduleStyles: Record<string, [LucideIcon, string, string]> = {
   'git-worktrees': [
@@ -241,7 +242,7 @@ function Growers({
                   aria-label={`Open ${entry.path} in Explorer`}
                   disabled={disabled}
                   onClick={() => void open(entry.path)}
-                  className={row}
+                  className={row + ' py-2.5'}
                   title={entry.path}
                 >
                   <Folder className="size-5 shrink-0 fill-blue-100 text-blue-500 dark:fill-blue-950" />
@@ -324,6 +325,8 @@ export default function OverviewPage({ onExplore, onCleanup }: Props) {
   const ready = views.some((m) => m.status === 'ready');
   const count = views.reduce((n, m) => n + m.reclaimableCount, 0);
   const bytes = views.reduce((n, m) => n + m.reclaimableBytes, 0);
+  const cache = views.find((m) => m.id === 'docker' && m.status === 'ready')?.safeWithoutAction
+    .cache;
   const disabled =
     busy || running || discovering || modules.isFetching || modules.isError || !!refreshError;
   async function check() {
@@ -346,7 +349,7 @@ export default function OverviewPage({ onExplore, onCleanup }: Props) {
   return (
     <section
       aria-label="Storage overview"
-      className="mx-auto flex max-w-[1280px] flex-col gap-5 p-5 lg:p-7"
+      className="mx-auto flex max-w-[1280px] flex-col gap-4 p-5 lg:px-7"
     >
       <header className="flex items-center justify-between gap-4">
         <div className="min-w-0">
@@ -374,7 +377,7 @@ export default function OverviewPage({ onExplore, onCleanup }: Props) {
           </Button>
         )}
       </header>
-      <div className={panel + ' grid grid-cols-2 items-stretch p-5 lg:p-6'}>
+      <div className={panel + ' grid grid-cols-2 items-stretch px-5 py-4 lg:px-6'}>
         <div className="flex min-w-0 flex-col justify-center pr-5 lg:pr-9">
           {disk.data ? (
             <VolumeSummary usage={disk.data} />
@@ -443,7 +446,7 @@ export default function OverviewPage({ onExplore, onCleanup }: Props) {
                       {formatBytes(bytes)}
                     </strong>
                     <span className="text-sm text-muted">
-                      estimated · {countLabel(count, 'safe item')}
+                      estimated · {countLabel(count, cache ? 'individual item' : 'safe item')}
                       {discovering ? ' so far' : ''}
                     </span>
                   </div>
@@ -465,7 +468,7 @@ export default function OverviewPage({ onExplore, onCleanup }: Props) {
                   )}
                 </div>
               )}
-              <ul className="mt-2 -mx-2 mb-3 divide-y divide-neutral-100 dark:divide-neutral-700">
+              <ul className="mt-2 -mx-2 mb-2 divide-y divide-neutral-100 dark:divide-neutral-700">
                 {views.map((m) => {
                   const [Icon, iconStyle] = moduleStyles[m.id] ?? [
                     Sparkles,
@@ -476,7 +479,7 @@ export default function OverviewPage({ onExplore, onCleanup }: Props) {
                     <li key={m.id}>
                       <button
                         type="button"
-                        className={row}
+                        className={row + (cache ? ' py-2' : ' py-2.5')}
                         aria-label={`Open ${m.name} cleanup`}
                         onClick={() => onCleanup(m.id)}
                         disabled={busy}
@@ -505,6 +508,27 @@ export default function OverviewPage({ onExplore, onCleanup }: Props) {
                   );
                 })}
               </ul>
+              {cache && !refreshError && (
+                <button
+                  type="button"
+                  aria-label="Open Docker build cache"
+                  onClick={() => onCleanup('docker')}
+                  disabled={busy}
+                  className="mb-2 flex items-center gap-3 rounded-lg bg-blue-50 px-2 py-2 text-left hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-500 dark:bg-blue-950/60 dark:hover:bg-blue-900/60"
+                >
+                  <Layers className="size-4 shrink-0 text-blue-600 dark:text-blue-400" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">Docker build cache</span>
+                    <span className="block text-xs text-muted">
+                      {countLabel(cache.count, 'safe entry', 'safe entries')} · Separate cleanup
+                    </span>
+                  </span>
+                  <span className="text-sm font-medium tabular-nums">
+                    ~{formatBytes(cache.bytes)}
+                  </span>
+                  <ArrowRight className="size-3.5 text-blue-600 dark:text-blue-400" />
+                </button>
+              )}
               <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
                 <button type="button" className={link} disabled={busy} onClick={() => onCleanup()}>
                   View cleanup <ArrowRight className="size-3.5" />
@@ -516,7 +540,7 @@ export default function OverviewPage({ onExplore, onCleanup }: Props) {
                   onClick={() => void askAbout(safeCleanupRequests)}
                 >
                   <Sparkles className="size-3.5" />
-                  Clean everything safe…
+                  Clean safe items…
                 </Button>
               </div>
             </>

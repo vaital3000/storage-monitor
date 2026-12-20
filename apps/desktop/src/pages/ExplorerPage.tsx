@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Breadcrumbs from '../components/Breadcrumbs';
 import Button from '../components/Button';
 import { useSettings } from '../hooks/useSettings';
@@ -402,7 +402,8 @@ export default function ExplorerPage({ initialNode = ROOT_ID }: { initialNode?: 
   // this with no backdrop of its own to stop the key. A banner does not: it is a message,
   // not a dialog, and a page that holds the keyboard until someone finds Dismiss is stuck.
   const asking = pending !== null && pending.phase !== 'previewFailed';
-  useEffect(() => {
+  // The key guard must change in the same commit as the dialog or error banner.
+  useLayoutEffect(() => {
     if (parentId === null || asking) return;
     const onKeyDown = (event: KeyboardEvent) => {
       // With a modifier, Backspace belongs to the system (⌘⌫ moves to the Trash).

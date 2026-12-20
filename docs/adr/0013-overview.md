@@ -22,6 +22,12 @@ except force options. Sum the actions' `estimated_free` across the complete
 inventory. Exclude standalone commands, maintenance items and informational
 rows. A failed discovery may leave old rows in Cleanup for reference.
 
+Report informational Safe items by kind from the same complete, ready
+inventory. Overview links Docker build cache to the module and shows its
+count and bytes separately. This keeps shared entries with zero attributed
+bytes visible. Only Docker offers a prune preview when it can verify the
+full scope of the operation.
+
 Pass those requests through the same preview, confirmation, progress,
 replanning and logging as a manual selection in Cleanup. The preview
 can still block items and a permanent step still needs acknowledgement.

@@ -86,11 +86,27 @@ describe('Overview', () => {
     fireEvent.click(button('Retry scan'));
     expect(await screen.findByText('+6.2 GB')).toBeVisible();
   });
+  it('shows Safe Docker build cache separately and hides it on discovery failure', async () => {
+    installIpcMock(true);
+    const commands = recordCommands();
+    renderWithClient(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Check modules' }));
+    const cache = await screen.findByRole('button', { name: 'Open Docker build cache' });
+    expect(cache).toHaveTextContent('1.4 GB');
+    expect(cache).toHaveTextContent('1 safe entry');
+    expect(button('Open Docker cleanup')).toHaveTextContent('430.0 MB');
+    expect(commands).not.toContain('cleanup_items');
+    await waitFor(() => expect(button('Refresh modules')).toBeEnabled());
+    setMockModuleFailure('docker', 'Engine offline');
+    fireEvent.click(button('Refresh modules'));
+    expect(await screen.findByText('Engine offline')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open Docker build cache' })).toBeNull();
+  });
   it('uses the standard two-mode preview, including its acknowledgement', async () => {
     const commands = recordCommands();
     renderWithClient(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Check modules' }));
-    const clean = await screen.findByRole('button', { name: /Clean everything safe/ });
+    const clean = await screen.findByRole('button', { name: /Clean safe items/ });
     await waitFor(() => expect(clean).toBeEnabled());
     fireEvent.click(clean);
     const dialog = within(await screen.findByRole('dialog'));
@@ -106,14 +122,14 @@ describe('Overview', () => {
   it('drops stale totals after a failed refresh, then recovers', async () => {
     renderWithClient(<App />);
     fireEvent.click(await screen.findByRole('button', { name: 'Check modules' }));
-    await waitFor(() => expect(button('Clean everything safe…')).toBeEnabled());
+    await waitFor(() => expect(button('Clean safe items…')).toBeEnabled());
     setMockModuleFailure('demo', 'Discovery failed');
     fireEvent.click(button('Refresh modules'));
     expect(await screen.findByText(/Discovery failed/)).toBeVisible();
-    expect(button('Clean everything safe…')).toBeDisabled();
+    expect(button('Clean safe items…')).toBeDisabled();
     setMockModuleFailure('demo', null);
     fireEvent.click(button('Refresh modules'));
-    await waitFor(() => expect(button('Clean everything safe…')).toBeEnabled());
+    await waitFor(() => expect(button('Clean safe items…')).toBeEnabled());
   });
   it('shows unavailable modules without offering stale actions', async () => {
     setMockModuleUnavailable('demo', 'Tool missing');
@@ -122,6 +138,6 @@ describe('Overview', () => {
     expect(await screen.findByText(/Tool missing/)).toBeVisible();
     expect(screen.queryByTestId('reclaimable')).toBeNull();
     expect(screen.getByText('No estimates available.')).toBeVisible();
-    expect(button('Clean everything safe…')).toBeDisabled();
+    expect(button('Clean safe items…')).toBeDisabled();
   });
 });
