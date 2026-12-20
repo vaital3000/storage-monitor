@@ -358,6 +358,9 @@ const handle: IpcHandler = (cmd, args) => {
       }
       if (
         [
+          next.xcodeDerivedDays,
+          next.xcodeSimulatorDays,
+          next.xcodeArchiveDays,
           next.demoStaleDays,
           next.worktreeStaleDays,
           next.dockerImageDays,
@@ -383,19 +386,16 @@ const handle: IpcHandler = (cmd, args) => {
       }
       if (
         changed ||
+        next.xcodeDerivedDays !== settings.xcodeDerivedDays ||
+        next.xcodeSimulatorDays !== settings.xcodeSimulatorDays ||
+        next.xcodeArchiveDays !== settings.xcodeArchiveDays ||
         next.demoStaleDays !== settings.demoStaleDays ||
         next.worktreeStaleDays !== settings.worktreeStaleDays ||
         next.dockerImageDays !== settings.dockerImageDays ||
         next.dockerContainerDays !== settings.dockerContainerDays ||
         next.githubPrLookup !== settings.githubPrLookup
       )
-        applyModuleSettings(
-          next.demoStaleDays,
-          next.worktreeStaleDays,
-          next.githubPrLookup,
-          next.dockerImageDays,
-          next.dockerContainerDays,
-        );
+        applyModuleSettings(next);
       settings = next;
       return;
     }

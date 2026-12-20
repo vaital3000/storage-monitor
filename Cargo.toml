@@ -5,6 +5,7 @@ members = [
     "crates/modules/demo",
     "crates/modules/git-worktrees",
     "crates/modules/docker",
+    "crates/modules/xcode",
     "crates/modules/registry",
     "crates/cli",
     "apps/desktop/src-tauri",
@@ -22,9 +23,11 @@ storage-monitor-core = { path = "crates/core" }
 storage-monitor-module-demo = { path = "crates/modules/demo" }
 storage-monitor-module-git-worktrees = { path = "crates/modules/git-worktrees" }
 storage-monitor-module-docker = { path = "crates/modules/docker" }
+storage-monitor-module-xcode = { path = "crates/modules/xcode" }
 storage-monitor-modules = { path = "crates/modules/registry" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+plist = "1.8"
 clap = { version = "4", features = ["derive"] }
 rayon = "1"
 thiserror = "2"

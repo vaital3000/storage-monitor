@@ -113,6 +113,17 @@ impl Ctx<'_> {
 /// a symlink below it; stays on the root's volume, counts hard-linked data once (under
 /// the smallest path) and records unreadable directories instead of failing.
 pub fn scan(options: &ScanOptions, progress: &ScanProgress) -> Result<ScanResult, ScanError> {
+    scan_with_links(options, progress, |_, _| {})
+}
+
+/// As `scan`, also reporting each hard link by (device, inode) and allocated
+/// bytes. Callers measuring separate roots can share ownership across scans
+/// without walking unrelated siblings or retaining multiple complete trees.
+pub fn scan_with_links(
+    options: &ScanOptions,
+    progress: &ScanProgress,
+    mut record: impl FnMut((u64, u64), u64),
+) -> Result<ScanResult, ScanError> {
     let started = Instant::now();
     let started_at = Utc::now();
     // Drop trailing slashes and `.` components (no canonicalization), so the paths derived
@@ -140,6 +151,12 @@ pub fn scan(options: &ScanOptions, progress: &ScanProgress) -> Result<ScanResult
     // flattened must not label it as partial.
     let cancelled = progress.is_cancelled();
     let (mut tree, links) = subtree.flatten();
+    for &(dev, ino, id) in &links {
+        record(
+            (dev, ino),
+            tree.get(id).expect("flatten produced this id").size,
+        );
+    }
     let hardlinks_skipped = tree.attribute_hard_links(links);
     let snap = progress.snapshot();
     Ok(ScanResult {

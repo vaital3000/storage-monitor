@@ -142,7 +142,13 @@ export function questionsFromCleanup(
     trash: question(previews.trash),
     permanent: question(previews.permanent),
     ...(previews.trash.entries.length > 0 &&
-    previews.trash.entries.every((entry) => entry.module === 'docker')
+    previews.trash.entries.every(
+      (entry) =>
+        entry.module === 'docker' ||
+        (entry.module === 'xcode' &&
+          !entry.reversible &&
+          entry.steps.some((s) => s.step === 'run' && s.effect === 'destroys')),
+    )
       ? { permanentOnly: true }
       : {}),
     wording: 'clean',

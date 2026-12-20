@@ -190,6 +190,9 @@ demo's `the_demo_cleans_end_to_end_through_the_engine` is the template.
 
 ## Modules
 
+- **[xcode](xcode.md)** combines guarded folder deletion with permanent
+  simulator actions. The selected tools and inventory are replayed from
+  fixtures recorded by `just fixtures-xcode`.
 - **[docker](docker.md)** reports objects and build cache from the active local
   context. The module rechecks engine identity, usage and eligibility before
   permanent removal. Record anonymized cache samples with `just fixtures-docker`.

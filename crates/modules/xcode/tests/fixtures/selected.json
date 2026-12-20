@@ -1,0 +1,7 @@
+{
+  "args": ["-p"],
+  "status": 0,
+  "stderr": "",
+  "stdout": "/Applications/Xcode.app/Contents/Developer\n",
+  "tool": "xcode-select"
+}

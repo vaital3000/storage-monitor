@@ -314,6 +314,28 @@ export default function CleanupPage() {
           onPreview={(item) => askAbout(requestsOf([item], new Set([item.id]), choices))}
         />
       )}
+      {active?.id === 'xcode' && active.status === 'ready' && (
+        <section
+          aria-label="Xcode cleanup"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm dark:border-neutral-800 dark:bg-neutral-900"
+        >
+          <p className="text-muted">
+            Close Xcode and Simulator before cleaning. Simulator and runtime deletion is permanent.
+          </p>
+          {maintenance
+            .filter((i) => i.module === active.id)
+            .map((item) => (
+              <Button
+                key={item.id}
+                title={item.actions[0]?.label}
+                disabled={busy || ticked.size > 0}
+                onClick={() => askAbout(requestsOf([item], new Set([item.id]), choices))}
+              >
+                {item.title}
+              </Button>
+            ))}
+        </section>
+      )}
       <div className="flex flex-wrap items-center gap-2" data-testid="filters">
         <div role="group" aria-label="Verdicts" className="flex gap-1">
           {VERDICT_LEVELS.map((level) => (

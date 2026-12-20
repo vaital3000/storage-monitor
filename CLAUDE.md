@@ -29,6 +29,7 @@ crates/core/              Rust library: all logic lives here (scanner, snapshots
   src/paths.rs            data dir (STORAGE_MONITOR_DATA_DIR), snapshots dir, actions log, home dir
 crates/modules/           Cleanup modules; clippy.toml refuses the std calls that delete or spawn
   demo/                   the demo module: a sandbox in the data dir, debug builds only
+  xcode/                  build folders, archives, device support, shared caches and simctl inventory
   docker/                 local engine discovery, estimates, verdicts and permanent cleanup plans
   git-worktrees/          discovery, GitHub lookup, verdicts and cleanup plans for linked checkouts
   registry/               storage-monitor-modules: the one list the CLI and the desktop read
@@ -60,6 +61,7 @@ apps/desktop/src/         React UI. Backend calls only through src/lib/ipc.ts
   mocks/                  IPC mock and the /Users/demo fixture (unit tests, e2e, `just dev-web`)
     ipc.ts                the commands; fixtures.ts the scanned tree
     actions.ts            mirrors core's action/{guards,engine}.rs; actionLog.ts its log.rs
+    xcode.ts              build folders and simulator actions in mock mode
     docker.ts             local Docker inventory, thresholds and command previews in mock mode
     worktrees.ts          worktree items, presentation and pull requests in mock mode
     modules.ts            the demo module's items and the module manager; cleanup.ts mirrors
@@ -81,6 +83,7 @@ imports Tauri. The UI never calls `invoke` outside `src/lib/ipc.ts`.
 Prerequisites: Rust stable (see `rust-toolchain.toml`), Node 22+, pnpm 10, `just` (`brew install just`).
 
 ```
+just fixtures-xcode   refresh anonymized simulator fixtures with the selected Xcode
 just fixtures-docker  refresh anonymized Docker cache rows from a running local engine
 just fixtures record  refresh the public GitHub CLI fixture (requires authenticated gh)
 just setup      install JS deps and the Playwright browser
@@ -99,10 +102,10 @@ Rust ignores `rust-toolchain.toml`), run `just clippy-ci` (Docker) before pushin
 CLI: `cargo run -q -p storage-monitor-cli -- scan [ROOT] --json [--save]`
 (defaults: the home folder, `--depth 2`, `--top 20`, `--threshold` 10 MiB);
 `... -- modules list [--json]` and `... -- modules run <id> [--root PATH] [--json]`.
-Git Worktrees and Docker ship in all builds. Demo ships in debug builds.
+Git Worktrees, Docker and Xcode ship in all builds. Demo ships in debug builds.
 `... -- clean --plan plan.json` previews a JSON array of requests. Execution requires
 `--yes` and every irreversible step requires `--acknowledge-permanent` too.
-See [Git Worktrees](docs/modules/git-worktrees.md) and [Docker](docs/modules/docker.md) for examples.
+See [Git Worktrees](docs/modules/git-worktrees.md), [Docker](docs/modules/docker.md) and [Xcode](docs/modules/xcode.md) for examples.
 Rust tests for a single crate: `cargo test -p storage-monitor-core`.
 One vitest file: `pnpm --filter @storage-monitor/desktop test src/App.test.tsx`.
 
@@ -159,7 +162,7 @@ exact bytes and every old line reads.
   `TestSystem::replay`); tests must pass on Linux. How to write one:
   `docs/modules/README.md`.
 - UI changes: add or update a Playwright test and attach the `explorer.png`
-  (and `home.png`, and `cleanup.png` for Cleanup, `worktrees.png` for Git, `docker.png` for Docker or `settings.png` for Settings) screenshots that
+  (and `home.png`, and `cleanup.png` for Cleanup, `worktrees.png` for Git, `docker.png` for Docker, `xcode.png` for Xcode or `settings.png` for Settings) screenshots that
   `just e2e` writes under `apps/desktop/test-results/` to the PR.
 
 ## Definition of Done
@@ -226,6 +229,9 @@ exact bytes and every old line reads.
 - Docker uses a local Unix socket and revalidates the context, engine and object.
   Docker actions always use `Effect::Destroys`. Prune requests run individually.
   See [ADR 0011](docs/adr/0011-local-docker-cleanup.md).
+- Xcode uses `scan_with_links` to share hard-link attribution across build
+  folders. Folder cleanup uses `Delete`. Simulator commands require permanent
+  acknowledgement and a fresh inventory. See [ADR 0012](docs/adr/0012-xcode-cleanup.md).
 - CLI output: write through a locked `stdout` and treat `BrokenPipe` as a
   quiet exit, so `storage-monitor ... --json | head` never panics.
 - The Content Security Policy in `tauri.conf.json` stays closed: no
@@ -269,7 +275,7 @@ exact bytes and every old line reads.
   `the_suite_runs_outside_utc` in `src/lib/format.test.ts` fails if the pin goes.
 - Playwright serves the mock on port 1430 and writes `explorer.png`,
   `explorer-dark.png`, `explorer-selection.png`, `cleanup.png`, `cleanup-dialog.png`,
-  `settings.png`, `worktrees.png`, `docker.png`, `activity.png` and `home.png` under `apps/desktop/test-results/`, which it wipes on
+  `settings.png`, `worktrees.png`, `docker.png`, `xcode.png`, `activity.png` and `home.png` under `apps/desktop/test-results/`, which it wipes on
   every run.
 - That server is the mock one, sealed (`STORAGE_MONITOR_E2E=1`, set by
   `playwright.config.ts`): it serves the window's Content Security Policy read

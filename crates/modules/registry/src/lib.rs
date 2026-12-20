@@ -8,7 +8,7 @@ use storage_monitor_core::module::Module;
 
 /// The modules of this build, in the order the Cleanup screen lists them.
 ///
-/// Docker and Git Worktrees ship in all builds. Demo only runs in debug builds.
+/// Xcode, Docker and Git Worktrees ship in all builds. Demo only runs in debug builds.
 pub fn registry() -> Vec<Box<dyn Module>> {
     let mut modules: Vec<Box<dyn Module>> = Vec::new();
     if cfg!(debug_assertions) {
@@ -18,6 +18,7 @@ pub fn registry() -> Vec<Box<dyn Module>> {
         storage_monitor_module_git_worktrees::GitWorktrees::default(),
     ));
     modules.push(Box::new(storage_monitor_module_docker::Docker));
+    modules.push(Box::new(storage_monitor_module_xcode::Xcode));
     modules
 }
 

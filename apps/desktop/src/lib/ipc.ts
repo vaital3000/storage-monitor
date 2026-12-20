@@ -500,6 +500,9 @@ export interface Settings {
   demoStaleDays: number;
   worktreeStaleDays: number;
   githubPrLookup: boolean;
+  xcodeDerivedDays: number;
+  xcodeSimulatorDays: number;
+  xcodeArchiveDays: number;
   dockerImageDays: number;
   dockerContainerDays: number;
 }
@@ -518,6 +521,9 @@ export const DEFAULT_SETTINGS: Settings = {
   demoStaleDays: 30,
   worktreeStaleDays: 30,
   githubPrLookup: false,
+  xcodeDerivedDays: 14,
+  xcodeSimulatorDays: 60,
+  xcodeArchiveDays: 90,
   dockerImageDays: 30,
   dockerContainerDays: 7,
 };

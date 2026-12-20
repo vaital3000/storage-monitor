@@ -99,6 +99,9 @@ pub fn settings_save(
         || settings.demo_stale_days != previous.demo_stale_days
         || settings.worktree_stale_days != previous.worktree_stale_days
         || settings.github_pr_lookup != previous.github_pr_lookup
+        || settings.xcode_derived_days != previous.xcode_derived_days
+        || settings.xcode_simulator_days != previous.xcode_simulator_days
+        || settings.xcode_archive_days != previous.xcode_archive_days
         || settings.docker_image_days != previous.docker_image_days
         || settings.docker_container_days != previous.docker_container_days;
     if scope_changed && manager.status().state == ScanState::Running {
