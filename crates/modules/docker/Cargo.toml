@@ -1,6 +1,6 @@
 [package]
 name = "storage-monitor-module-docker"
-version = "1.0.0"
+version = "1.1.0"
 description = "Local Docker discovery and guarded cleanup"
 edition.workspace = true
 rust-version.workspace = true
