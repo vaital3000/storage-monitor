@@ -11,8 +11,8 @@ free right now, and why", with a preview and a confirmation before anything is
 touched. Deletion goes to the Trash by default.
 
 > Status: pre-alpha. The scanner, snapshots with growth deltas, the Explorer and
-> deletion from it are done. Settings and the cleanup framework are in place.
-> The first real module, Git worktrees, is next. See the
+> deletion from it are done. Cleanup now includes Git Worktrees. Docker
+> is next on the
 > [roadmap](docs/plans/2026-09-17-storage-monitor-design.md#14-roadmap).
 
 ## What it does today
@@ -62,13 +62,18 @@ touched. Deletion goes to the Trash by default.
   commands, and asks for an acknowledgement for anything the Trash cannot undo,
   in either mode. Modules never delete anything themselves: they plan the steps,
   and the app runs them through the same guards as the Explorer
-  ([ADR 0008](docs/adr/0008-modules-describe-the-core-acts.md)). A release build
-  ships no module yet; a debug build ships a demo module to try the flow on.
+  ([ADR 0008](docs/adr/0008-modules-describe-the-core-acts.md)).
+- [Git Worktrees](docs/modules/git-worktrees.md) groups linked checkouts by
+  repository and explains which ones can go. The default inactivity threshold
+  is 30 days. Enable pull request lookup in Settings to use a signed-in `gh`.
+  Local changes, locks and unverified commits are protected.
 - A CLI with the same scanner and JSON output for scripts.
 
 ## Screenshots
 
 ![The Explorer: treemap and table of a home folder with growth since the previous scan](docs/images/explorer.png)
+
+![Git Worktrees grouped by repository with pull requests and cleanup options](docs/images/worktrees.png)
 
 ![The Cleanup screen: the demo module's items with verdicts, two ticked, and the detail panel of one](docs/images/cleanup.png)
 
@@ -89,6 +94,15 @@ the smallest file kept in the snapshot.
 `modules list` names the cleanup modules of the build and whether each can run
 here; `modules run <id>` prints what one of them finds, with its verdicts. Both
 only look, and both take `--json`.
+
+```bash
+storage-monitor modules run git-worktrees --root . --json
+storage-monitor clean --plan plan.json
+```
+
+`clean` previews a [JSON plan](docs/modules/git-worktrees.md#cli) by default.
+Running it requires `--yes`. Irreversible steps also require
+`--acknowledge-permanent`, including deletion of a local branch in Trash mode.
 
 ## Install
 

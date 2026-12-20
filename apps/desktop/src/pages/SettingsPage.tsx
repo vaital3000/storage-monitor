@@ -246,6 +246,42 @@ function SettingsForm({ view, hasDemo }: { view: SettingsView; hasDemo: boolean 
               : 'Permanent deletion cannot be undone. Each batch still requires confirmation.'}
           </p>
         </section>
+        <section className={panel}>
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h3 className="text-base font-semibold">Git Worktrees</h3>
+              <p className="mt-1 text-muted">
+                Flag inactive, pushed branches for review after this many days.
+              </p>
+            </div>
+            <label className="flex items-center gap-2 text-muted">
+              <input
+                aria-label="Worktree threshold in days"
+                type="number"
+                min={1}
+                max={3650}
+                required
+                className={field + ' w-24 text-right tabular-nums'}
+                value={draft.worktreeStaleDays || ''}
+                onChange={(event) => update({ worktreeStaleDays: Number(event.target.value) })}
+              />{' '}
+              days
+            </label>
+          </div>
+          <label className="mt-3 flex items-center gap-2 font-medium">
+            <input
+              type="checkbox"
+              className={radio}
+              checked={draft.githubPrLookup}
+              onChange={(event) => update({ githubPrLookup: event.target.checked })}
+            />
+            Look up pull requests on GitHub
+          </label>
+          <p className="mt-1 ml-6 text-xs text-muted">
+            Uses the signed-in GitHub CLI to send repository and branch names to github.com. Results
+            are cached for five minutes.
+          </p>
+        </section>
         {hasDemo && (
           <section className={`${panel} flex items-center justify-between gap-4`}>
             <div>

@@ -33,7 +33,7 @@ export function choiceFor(item: Item, choices: ReadonlyMap<string, Choice>): Cho
  * does not bring back a selection nobody was looking at.
  */
 export function prune(selection: ReadonlySet<string>, visible: readonly Item[]): Set<string> {
-  const shown = new Set(visible.map((item) => item.id));
+  const shown = new Set(visible.filter((item) => item.actions.length).map((item) => item.id));
   return new Set([...selection].filter((id) => shown.has(id)));
 }
 

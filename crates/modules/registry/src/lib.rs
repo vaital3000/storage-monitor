@@ -8,13 +8,15 @@ use storage_monitor_core::module::Module;
 
 /// The modules of this build, in the order the Cleanup screen lists them.
 ///
-/// The demo module is a debug build's only (phase 2b design, section 9): a release build of
-/// 2b has none, and its Cleanup section says "soon" until the first real module arrives.
+/// Worktrees ships in all builds. Demo only runs in debug builds.
 pub fn registry() -> Vec<Box<dyn Module>> {
     let mut modules: Vec<Box<dyn Module>> = Vec::new();
     if cfg!(debug_assertions) {
         modules.push(Box::new(storage_monitor_module_demo::Demo));
     }
+    modules.push(Box::new(
+        storage_monitor_module_git_worktrees::GitWorktrees::default(),
+    ));
     modules
 }
 

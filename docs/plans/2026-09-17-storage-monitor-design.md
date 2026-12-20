@@ -206,6 +206,11 @@ folder under `apps/desktop/src/modules/<id>/`; the core does not change.
 
 ### 8.1 git-worktrees
 
+See the [module guide](../modules/git-worktrees.md) and
+[ADR 0010](../adr/0010-git-worktrees.md) for the implemented safety rules.
+An orphan containing local files stays protected. PR lookup is opt-in and
+a merged PR must cover the exact HEAD commit.
+
 Discovery in two passes. Pass one walks the scan roots looking for `.git`
 entries: a directory marks a main repository, a file marks a linked
 worktree (its `gitdir:` pointer is read). Pass two runs
@@ -227,7 +232,7 @@ Verdict rules (age threshold is a setting, default 30 days):
 
 - Keep: uncommitted changes, or unpushed commits not covered by a merged PR,
   or an open PR.
-- Safe: prunable or orphaned; clean and PR merged; clean and branch already
+- Safe: prunable or orphaned with only a Git marker left; clean and PR merged; clean and branch already
   contained in the default branch; clean detached HEAD reachable from the
   default branch.
 - Review: clean, no PR, last commit older than the threshold; clean and PR
@@ -410,7 +415,7 @@ The repository must be operable by an agent without a human explaining it:
 | 2a | Action engine, deletion from the Explorer, Activity screen, CSP | Selected entries are deleted in both modes, recorded and patched out of the tree. Done 2026-09-20. |
 | 2b | Module framework, process execution through `System`, Cleanup screen, CLI `modules` (design: `2026-09-22-phase-2b-modules-design.md`) | A demo module can be cleaned end-to-end in both modes. Done in #21. |
 | 2c | Settings screen: roots and a folder picker, exclusions, default deletion mode, module settings | Settings persist and change what scans and batches do. See [ADR 0009](../adr/0009-settings-and-scan-scope.md). |
-| 3 | git-worktrees module, `Presentation` and module pages, CLI `clean` | Verdicts match the rules on the author's machine; PR lookup works |
+| 3 | git-worktrees module, `Presentation` and module pages, CLI `clean` | Linked checkout discovery, guarded cleanup and opt-in PR lookup. See [ADR 0010](../adr/0010-git-worktrees.md). |
 | 4 | docker module | Works with Docker Desktop and OrbStack |
 | 5 | xcode module | DerivedData, simulators, runtimes, archives |
 | 6 | Overview with deltas, polish, README with screenshots | `v1.0.0` |

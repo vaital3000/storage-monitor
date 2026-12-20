@@ -83,3 +83,24 @@ fn modules_run_an_unknown_id_fails_with_the_known_ids() {
     );
     assert!(out.stdout.is_empty());
 }
+
+#[test]
+fn worktrees_can_be_inspected_under_one_explicit_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let out = run(
+        &data,
+        &[
+            "modules",
+            "run",
+            "git-worktrees",
+            "--root",
+            dir.path().to_str().unwrap(),
+            "--json",
+        ],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(value["items"], serde_json::json!([]));
+    assert!(!data.exists());
+}

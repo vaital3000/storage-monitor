@@ -19,6 +19,8 @@ pub struct Settings {
     pub exclusions: Vec<String>,
     pub deletion_mode: Mode,
     pub demo_stale_days: u16,
+    pub worktree_stale_days: u16,
+    pub github_pr_lookup: bool,
 }
 
 impl Default for Settings {
@@ -29,6 +31,8 @@ impl Default for Settings {
             exclusions: Vec::new(),
             deletion_mode: Mode::Trash,
             demo_stale_days: 30,
+            worktree_stale_days: 30,
+            github_pr_lookup: false,
         }
     }
 }
@@ -81,7 +85,9 @@ impl Settings {
                 return Err(format!("Invalid or duplicate folder {}", path.display()));
             }
         }
-        if !(1..=3650).contains(&self.demo_stale_days) {
+        if !(1..=3650).contains(&self.demo_stale_days)
+            || !(1..=3650).contains(&self.worktree_stale_days)
+        {
             return Err("Enter a threshold between 1 and 3650 days.".into());
         }
         self.filters(Path::new("/"))?;

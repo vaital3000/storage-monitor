@@ -228,6 +228,8 @@ pub enum ModuleStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModuleView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub presentation: Option<storage_monitor_core::module::Presentation>,
     pub id: String,
     pub name: String,
     pub description: String,

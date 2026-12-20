@@ -1,0 +1,20 @@
+[package]
+name = "storage-monitor-module-git-worktrees"
+version = "0.4.0"
+description = "Git worktree discovery and guarded cleanup"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+storage-monitor-core = { workspace = true }
+chrono = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+# `TestSystem`: a temporary tree, scripted tools and a clock the tests move.
+storage-monitor-core = { workspace = true, features = ["testing"] }

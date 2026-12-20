@@ -41,6 +41,7 @@ import {
 } from './cleanup';
 import {
   mockCleanupItems,
+  heldItems,
   mockModulesList,
   mockModulesRefresh,
   resetMockModules,
@@ -53,7 +54,7 @@ import {
 
 export const MOCK_APP_INFO: AppInfo = { name: 'Storage Monitor', version: '0.0.0-mock' };
 
-/** Paths the UI asked to reveal in Finder, oldest first. */
+/** Finder paths and links the UI opened, oldest first. */
 export const revealed: string[] = [];
 
 /** Milliseconds between the simulated progress ticks; tests set it to 0. */
@@ -355,7 +356,7 @@ const handle: IpcHandler = (cmd, args) => {
       ) {
         commandError('Use a name or relative pattern.');
       }
-      if (next.demoStaleDays < 1 || next.demoStaleDays > 3650)
+      if ([next.demoStaleDays, next.worktreeStaleDays].some((n) => n < 1 || n > 3650))
         commandError('Enter a threshold between 1 and 3650 days.');
       if (
         next.folders.some((folder) => folder !== FIXTURE_ROOT + '/Downloads') ||
@@ -373,8 +374,13 @@ const handle: IpcHandler = (cmd, args) => {
         hasResult = false;
         protectFolders(next.folders);
       }
-      if (changed || next.demoStaleDays !== settings.demoStaleDays)
-        applyModuleSettings(next.demoStaleDays);
+      if (
+        changed ||
+        next.demoStaleDays !== settings.demoStaleDays ||
+        next.worktreeStaleDays !== settings.worktreeStaleDays ||
+        next.githubPrLookup !== settings.githubPrLookup
+      )
+        applyModuleSettings(next.demoStaleDays, next.worktreeStaleDays, next.githubPrLookup);
       settings = next;
       return;
     }
@@ -417,6 +423,13 @@ const handle: IpcHandler = (cmd, args) => {
     }
     case 'activity_log':
       return mockActivityTail(numberArgument(args, 'limit') ?? DEFAULT_ACTIVITY_LIMIT);
+    case 'open_item_link': {
+      const entry = heldItems().get(stringArgument(args, 'item') ?? '');
+      const value = entry?.facts.find((f) => f.key === stringArgument(args, 'key'))?.value;
+      if (value?.type !== 'link') commandError('Link is unavailable');
+      revealed.push(value.value.url);
+      return;
+    }
     case 'modules_list':
       return mockModulesList();
     case 'modules_refresh': {
@@ -504,8 +517,9 @@ function fixUnlisten(): void {
  * Installs fake handlers for every backend command and routes `emit` to `listen`.
  * Used by unit tests, e2e and browser dev; resets the mock state first.
  */
-export function installIpcMock(): void {
+export function installIpcMock(includeWorktrees = false): void {
   resetIpcMock();
+  if (includeWorktrees) resetMockModules(true);
   mockIPC(handle, { shouldMockEvents: true });
   fixUnlisten();
   window.__STORAGE_MONITOR_MOCK__ = {

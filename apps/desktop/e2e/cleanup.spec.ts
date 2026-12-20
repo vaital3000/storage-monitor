@@ -44,6 +44,7 @@ function dialog(page: Page): Locator {
 async function cleanup(page: Page): Promise<void> {
   await page.goto('/');
   await open(page, 'Cleanup');
+  await page.getByRole('combobox', { name: 'Module' }).selectOption('demo');
   await expect(page.getByTestId('module-demo')).toHaveAttribute('data-status', 'ready');
 }
 

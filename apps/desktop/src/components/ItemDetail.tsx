@@ -1,6 +1,7 @@
 import { SquareArrowOutUpRight } from 'lucide-react';
 import { describeFact } from '../lib/facts';
-import type { Item } from '../lib/ipc';
+import { openItemLink, type Item } from '../lib/ipc';
+import { useState } from 'react';
 import type { Choice } from '../lib/selection';
 import { itemSize } from '../lib/items';
 import Button from './Button';
@@ -36,6 +37,7 @@ export default function ItemDetail({
   onClean,
   busy,
 }: ItemDetailProps) {
+  const [linkError, setLinkError] = useState<string | null>(null);
   const action = item.actions.find((spec) => spec.id === choice.action);
   const toggleOption = (id: string, on: boolean) => {
     const options = on ? [...choice.options, id] : choice.options.filter((option) => option !== id);
@@ -91,11 +93,33 @@ export default function ItemDetail({
               <div key={fact.key} className="contents">
                 <dt className="text-muted">{fact.label}</dt>
                 <dd className="min-w-0 truncate" title={describeFact(fact.value)}>
-                  {describeFact(fact.value)}
+                  {fact.value.type === 'link' ? (
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 text-blue-600 hover:underline dark:text-blue-400"
+                      title={fact.value.value.url}
+                      onClick={() => {
+                        setLinkError(null);
+                        void openItemLink(item.id, fact.key).catch((error: unknown) =>
+                          setLinkError(String(error)),
+                        );
+                      }}
+                    >
+                      {fact.value.value.label}
+                      <SquareArrowOutUpRight className="size-3" />
+                    </button>
+                  ) : (
+                    describeFact(fact.value)
+                  )}
                 </dd>
               </div>
             ))}
           </dl>
+          {linkError && (
+            <p role="alert" className="text-sm text-red-600">
+              {linkError}
+            </p>
+          )}
         </div>
       )}
 

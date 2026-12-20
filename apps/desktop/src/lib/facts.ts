@@ -6,6 +6,8 @@ import type { FactValue } from './ipc';
 
 export function describeFact(value: FactValue): string {
   switch (value.type) {
+    case 'link':
+      return value.value.label;
     case 'text':
     case 'path':
       return value.value;

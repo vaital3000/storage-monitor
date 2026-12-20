@@ -61,6 +61,23 @@ struct Captured {
 pub(super) fn run_capped(invocation: &Invocation, cap: usize) -> Result<Output, SystemError> {
     let program = &invocation.program;
     let mut command = Command::new(program);
+    // A caller may be running from a hook or a different checkout. Git must
+    // resolve paths from the explicit directory shown in the preview.
+    if program.file_name().is_some_and(|name| name == "git") {
+        for key in [
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_COMMON_DIR",
+            "GIT_INDEX_FILE",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_NAMESPACE",
+            "GIT_CONFIG_COUNT",
+            "GIT_CONFIG_PARAMETERS",
+        ] {
+            command.env_remove(key);
+        }
+    }
     command
         .args(&invocation.args)
         .envs(invocation.env.iter().map(|(key, value)| (key, value)))

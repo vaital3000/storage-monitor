@@ -7,8 +7,8 @@ through the same guards, preview, confirmation and record as a deletion in the E
 ([ADR 0008](../adr/0008-modules-describe-the-core-acts.md)).
 
 The demo module, [`crates/modules/demo`](../../crates/modules/demo/src/lib.rs), is the
-reference: every part of the contract below runs in it at least once, and its tests are
-the pattern to copy. The design behind all of it is
+reference for the basic contract. [Git Worktrees](git-worktrees.md) adds a dedicated
+page, metadata guards and final checks before execution. The design behind all of it is
 [`docs/plans/2026-09-22-phase-2b-modules-design.md`](../plans/2026-09-22-phase-2b-modules-design.md).
 
 ## Where a module lives
@@ -139,9 +139,21 @@ is the one exception and the reason it ships in debug builds only.
 they are shims that open an installation dialog when run. `locate` finds them either way:
 ask `xcode-select -p` before you run one.
 
+## Module pages and execution checks
+
+`Module::presentation` can return a grouping fact, an ordered list of item kinds for
+sections and extra fact keys for columns. `ModulePage` uses the same item table, detail
+panel and confirmation flow as Cleanup. A link is a typed fact. Pass its item id and
+fact key to `open_item_link` so the backend can resolve the URL from a held item.
+
+`metadata_path` identifies the directory that a tool updates in addition to the selected
+targets. Core applies the same path guards to it. `revalidate` runs immediately before
+the first step. Use it for read-only checks when a path and file kind alone cannot
+establish that an action is still safe. An error fails that entry and is logged.
+
 ## Testing
 
-Everything runs against `TestSystem` (the `testing` feature of `storage-monitor-core`), on
+Use `TestSystem` (the `testing` feature of `storage-monitor-core`), on
 any platform:
 
 - a temporary tree — pass `sys.root()` (or a folder in it) as `home` and `data_dir`;
@@ -176,6 +188,9 @@ demo's `the_demo_cleans_end_to_end_through_the_engine` is the template.
 
 ## Modules
 
+- **[git-worktrees](git-worktrees.md)** groups linked checkouts by repository.
+  Its tests create real Git repositories in temporary folders. GitHub responses are
+  recorded by `just fixtures record` and replayed offline.
 - **demo** — sample folders and objects in `<data dir>/demo`, seeded on the first
   discovery; debug builds only. Folders plan `Delete` (plus a housekeeping `touch` in Trash
   mode); objects plan `rm`, which removes a path. A folder holding a `KEEP` file is Keep,

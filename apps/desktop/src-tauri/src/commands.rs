@@ -161,6 +161,33 @@ pub fn activity_log(log: State<'_, ActionLog>, limit: Option<usize>) -> Result<L
     actions::activity_tail(log.inner(), limit)
 }
 
+/// The webview supplies ids only. Resolve the URL from a held module fact.
+#[tauri::command]
+pub fn open_item_link<R: Runtime>(
+    app: AppHandle<R>,
+    modules: State<'_, ModuleManager>,
+    item: String,
+    key: String,
+) -> Result<(), String> {
+    use storage_monitor_core::module::FactValue;
+    use tauri_plugin_opener::OpenerExt;
+    let url = modules
+        .with_held(|held| {
+            let (_, entry) = held.get(&item)?;
+            let fact = entry.facts.iter().find(|f| f.key == key)?;
+            match &fact.value {
+                FactValue::Link { url, .. } if url.starts_with("https://github.com/") => {
+                    Some(url.clone())
+                }
+                _ => None,
+            }
+        })
+        .ok_or("Link is unavailable")?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
 /// The cleanup modules of this build, where each stands and what it holds.
 #[tauri::command]
 pub fn modules_list(modules: State<'_, ModuleManager>) -> Vec<ModuleView> {

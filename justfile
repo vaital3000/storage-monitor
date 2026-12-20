@@ -16,6 +16,11 @@ dev:
 dev-web:
     pnpm --filter @storage-monitor/desktop exec vite --mode mock
 
+# Refresh the public GitHub CLI fixture (requires authenticated gh)
+fixtures action:
+    @test {{quote(action)}} = record
+    cargo run -q -p storage-monitor-module-git-worktrees --example record
+
 # All unit tests
 test: test-rust test-web
 

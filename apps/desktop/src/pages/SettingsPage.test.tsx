@@ -48,6 +48,6 @@ describe('Settings', () => {
   it('omits Demo preferences in release builds', async () => {
     setMockModules(false);
     await open();
-    expect(screen.queryByRole('spinbutton')).toBeNull();
+    expect(screen.queryByLabelText('Demo threshold in days')).toBeNull();
   });
 });
