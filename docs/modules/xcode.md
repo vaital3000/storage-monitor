@@ -7,19 +7,45 @@ Simulator before cleaning. Build data and shared caches may need rebuilding.
 
 ## How items are classified
 
-| Item                | Safe                                  | Review                                                       | Keep                                       |
-| ------------------- | ------------------------------------- | ------------------------------------------------------------ | ------------------------------------------ |
-| DerivedData project | Folder unchanged for at least 14 days | More recent or age unknown                                   | Incomplete measurement or Git checkout     |
-| Shared cache        | Never                                 | Recognized cache folder                                      | Incomplete measurement or Git checkout     |
-| Simulator device    | Unavailable and shut down             | Available, shut down and idle for at least 60 days           | Active, transitional, recent or unverified |
-| Simulator runtime   | Never                                 | Ready, deletable, unused for at least 60 days and no devices | In use, recent, protected or unverified    |
-| Archive             | Never                                 | At least 90 days old                                         | Recent or age unknown                      |
-| Device support      | Never                                 | A newer version exists on the same platform                  | Newest version or version unknown          |
+| Item                | Safe                                                     | Review                                                          | Keep                                       |
+| ------------------- | -------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------ |
+| DerivedData project | Unchanged for at least 14 days with no flagged artifacts | Recent or unknown age, test results, archives or dSYMs to check | Incomplete measurement or Git checkout     |
+| Shared cache        | Never                                                    | Recognized cache folder                                         | Incomplete measurement or Git checkout     |
+| Simulator device    | Unavailable and shut down                                | Available, shut down and idle for at least 60 days              | Active, transitional, recent or unverified |
+| Simulator runtime   | Never                                                    | Ready, deletable, unused for at least 60 days and no devices    | In use, recent, protected or unverified    |
+| Archive             | Never                                                    | At least 90 days old                                            | Recent or age unknown                      |
+| Device support      | Never                                                    | A newer version exists on the same platform                     | Newest version or version unknown          |
 
 Change the three age thresholds in **Settings → Xcode**. Each accepts 1 to
 3650 days. Folder age uses the directory modification time. Device activity
 uses the more recent of `lastBootedAt` and `lastUsedAt` when both exist.
 A simulator marked Safe can still contain apps and data you care about.
+
+## Deciding whether to remove DerivedData
+
+Click the project name to compare **Workspace** with **Cleanup target**. Xcode
+records the original workspace or project path in `info.plist`. For common
+`.worktrees` and `.codex/worktrees` layouts the row includes the checkout folder
+so you can distinguish builds with the same workspace name. The folder name
+can differ from the branch name.
+
+**Not found** means the recorded path was missing at discovery. The project
+may have moved. **Not checked** covers locations outside home and saved
+folders, redirected paths and access errors. **Unknown** means Xcode left no
+usable path. The row then shows the build folder's name and a short identifier.
+Workspace status alone never makes a folder Safe.
+
+- **Recent build** — wait for the build to finish. If you no longer need its
+  outputs, you can remove the folder. Xcode can rebuild caches and indexes.
+- **Check tests** — save any `.xcresult` bundles you need from earlier runs.
+- **Check dSYMs** — keep a matching copy for crash reports from that build.
+  The check excludes known debug simulator products. It cannot verify backups
+  or uploads to a crash reporting service.
+- **Check archives** — back up any `.xcarchive` bundles you need.
+
+Select **Reveal in Finder** beside the cleanup target to inspect the folder.
+For multiple warnings, the detail panel and confirmation list all affected
+artifact types. These folders stay in Review even after the age threshold.
 
 ## Folders
 

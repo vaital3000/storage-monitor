@@ -30,6 +30,7 @@ crates/core/              Rust library: all logic lives here (scanner, snapshots
 crates/modules/           Cleanup modules; clippy.toml refuses the std calls that delete or spawn
   demo/                   the demo module: a sandbox in the data dir, debug builds only
   xcode/                  build folders, archives, device support, shared caches and simctl inventory
+    src/derived.rs        workspace labels and DerivedData artifact checks
   docker/                 local engine discovery, estimates, verdicts and permanent cleanup plans
   git-worktrees/          discovery, GitHub lookup, verdicts and cleanup plans for linked checkouts
   registry/               storage-monitor-modules: the one list the CLI and the desktop read
@@ -234,7 +235,8 @@ exact bytes and every old line reads.
   Docker actions always use `Effect::Destroys`. Prune requests run individually.
   See [ADR 0011](docs/adr/0011-local-docker-cleanup.md).
 - Xcode uses `scan_with_links` to share hard-link attribution across build
-  folders. Folder cleanup uses `Delete`. Simulator commands require permanent
+  folders. Workspace paths identify the project and never become cleanup targets.
+  Folder cleanup uses `Delete`. Simulator commands require permanent
   acknowledgement and a fresh inventory. See [ADR 0012](docs/adr/0012-xcode-cleanup.md).
 - CLI output: write through a locked `stdout` and treat `BrokenPipe` as a
   quiet exit, so `storage-monitor ... --json | head` never panics.
@@ -279,7 +281,7 @@ exact bytes and every old line reads.
   `the_suite_runs_outside_utc` in `src/lib/format.test.ts` fails if the pin goes.
 - Playwright serves the mock on port 1430 and writes `overview.png`, `overview-dark.png`, `explorer.png`,
   `explorer-dark.png`, `explorer-selection.png`, `cleanup.png`, `cleanup-dialog.png`,
-  `settings.png`, `worktrees.png`, `docker.png`, `xcode.png`, `activity.png` and `home.png` under `apps/desktop/test-results/`, which it wipes on
+  `settings.png`, `worktrees.png`, `docker.png`, `xcode.png`, `xcode-cleanup.png`, `activity.png` and `home.png` under `apps/desktop/test-results/`, which it wipes on
   every run.
 - That server is the mock one, sealed (`STORAGE_MONITOR_E2E=1`, set by
   `playwright.config.ts`): it serves the window's Content Security Policy read

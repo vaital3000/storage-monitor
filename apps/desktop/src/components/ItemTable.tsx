@@ -60,7 +60,8 @@ const Row = memo(function Row({
   const tone = selected
     ? 'bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/50'
     : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/50';
-  const subtitle = [module, item.subtitle].filter((part) => part !== null && part !== '');
+  const project = item.module === 'xcode' && item.kind === 'derivedData';
+  const subtitle = [project && columns ? null : module, item.subtitle].filter(Boolean).join(' · ');
   return (
     <tr
       tabIndex={0}
@@ -93,11 +94,20 @@ const Row = memo(function Row({
       </td>
       <td className={`max-w-0 ${CELL}`}>
         <div className="flex min-w-0 flex-col">
-          <span className="truncate" title={item.title}>
+          <span
+            className={project ? 'text-sm font-medium wrap-anywhere' : 'truncate'}
+            title={item.title}
+          >
             {item.title}
           </span>
           {subtitle.length > 0 && (
-            <span className="truncate text-xs text-muted">{subtitle.join(' · ')}</span>
+            <span
+              className={
+                project ? 'text-xs text-muted wrap-anywhere' : 'truncate text-xs text-muted'
+              }
+            >
+              {subtitle}
+            </span>
           )}
         </div>
       </td>

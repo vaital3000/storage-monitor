@@ -13,6 +13,35 @@ const open = async (page: Page) => {
 const clean = (page: Page) =>
   page.getByTestId('cleanup-bar').getByRole('button', { name: 'Clean…' }).click();
 
+test('DerivedData distinguishes Runner worktrees and explains what to save', async ({ page }) => {
+  await open(page);
+  const release = page.getByRole('row').filter({ hasText: 'Runner · release-ios' });
+  const tests = page.getByRole('row').filter({ hasText: 'Runner · update-tests' });
+  await expect(release).toContainText('Acme/ios');
+  await expect(release).toContainText('Check dSYMs');
+  await expect(tests).toContainText('StorageMonitor/ios');
+  await expect(tests).toContainText('Check tests');
+  const details = page.getByTestId('item-detail');
+  await tests.click();
+  await expect(details).toContainText('Not found');
+  await expect(details).toContainText('Save any test results');
+  await release.click();
+  const workspace = '/Users/demo/Projects/Acme/.worktrees/release-ios/ios/Runner.xcworkspace';
+  await expect(details.getByText(workspace, { exact: true })).toBeVisible();
+  await expect(details).toContainText('crash reports');
+  await expect(details).toContainText('Found');
+  await expect(details).toContainText('Only the DerivedData folder');
+  await page.screenshot({ path: test.info().outputPath('xcode.png') });
+  await select(page, 'Runner · release-ios').check();
+  await clean(page);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Runner · release-ios');
+  await expect(dialog).toContainText('including dSYMs');
+  await expect(dialog).toContainText('DerivedData/Acme-');
+  await expect(dialog).not.toContainText(workspace);
+  await expect(dialog.getByRole('radio', { name: 'Trash' })).toBeChecked();
+});
+
 test('Xcode groups build data, protects active devices and trashes a project cache', async ({
   page,
 }) => {
@@ -34,7 +63,7 @@ test('Xcode groups build data, protects active devices and trashes a project cac
   await page.getByRole('row').filter({ hasText: 'Playground' }).click();
   await expect(page.getByTestId('item-detail')).toContainText('Rebuildable');
   await expect(button(page, 'Delete unavailable simulators')).toBeDisabled();
-  await page.screenshot({ path: test.info().outputPath('xcode.png') });
+  await page.screenshot({ path: test.info().outputPath('xcode-cleanup.png') });
   await clean(page);
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('radio', { name: 'Trash' })).toBeChecked();

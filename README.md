@@ -91,7 +91,10 @@ Review the paths, commands and any blocked entries before confirming.
 
 ![Local Docker inventory and a separate measurement of the VM disk](docs/images/docker.png)
 
-![Xcode build folders, simulator devices and runtimes](docs/images/xcode.png)
+In Xcode, click a DerivedData project to see its original workspace, the exact
+folder to remove and any test results, archives or debug symbols worth saving.
+
+![Xcode build folders, workspace paths and cleanup guidance](docs/images/xcode.png)
 
 </details>
 

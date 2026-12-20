@@ -19,6 +19,11 @@ import ItemTable from '../components/ItemTable';
 
 type Props = ComponentProps<typeof ItemTable> & { layout: Presentation };
 
+const buildColumns = [
+  { key: 'state', label: 'Before cleanup' },
+  { key: 'lastUsed', label: 'Modified' },
+];
+
 const sectionInfo: Record<string, { label: string; icon: typeof Box }> = {
   derivedData: { label: 'DerivedData', icon: Hammer },
   device: { label: 'Simulator devices', icon: Smartphone },
@@ -61,6 +66,11 @@ export default function ModulePage({ layout, items, total, ...table }: Props) {
               <h4 title={heading} className="min-w-0 truncate text-sm font-medium">
                 {heading}
               </h4>
+              {kind === 'derivedData' && (
+                <span className="truncate text-xs text-muted">
+                  Click a project name to see what to save.
+                </span>
+              )}
               <span className="ml-auto shrink-0 text-xs text-muted tabular-nums">
                 {countLabel(rows.length, 'item')} ·{' '}
                 {rows.some((row) => row.size.estimated) ? '~' : ''}
@@ -72,7 +82,7 @@ export default function ModulePage({ layout, items, total, ...table }: Props) {
                 {...table}
                 items={rows}
                 total={rows.length}
-                columns={columns}
+                columns={kind === 'derivedData' ? buildColumns : columns}
                 selection={new Set([...table.selection].filter((id) => ids.has(id)))}
                 onSelectionChange={(next) =>
                   table.onSelectionChange(

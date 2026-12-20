@@ -1,4 +1,4 @@
-import type { Item, Presentation, Settings, VerdictLevel } from '../lib/ipc';
+import type { Fact, Item, Presentation, Settings, VerdictLevel } from '../lib/ipc';
 import { FIXTURE_ROOT, fixtureEntry, fixtureNodes } from './fixtures';
 
 export const xcodeLayout: Presentation = {
@@ -31,6 +31,8 @@ export function xcodeItems(settings: Settings, removed: ReadonlySet<string>): It
     state: string,
     reason: string,
     subtitle: string | null = null,
+    facts: Fact[] = [],
+    folderAction = 'Delete folder',
   ) {
     const id = 'xcode:' + kind + ':' + target;
     if (removed.has(id)) return;
@@ -38,7 +40,7 @@ export function xcodeItems(settings: Settings, removed: ReadonlySet<string>): It
     const lastUsed = new Date(now - day * age).toISOString();
     const bulk = kind === 'maintenance';
     const label = path
-      ? 'Delete folder'
+      ? folderAction
       : bulk
         ? 'Permanently delete all unavailable simulators and their data'
         : kind === 'device'
@@ -55,6 +57,7 @@ export function xcodeItems(settings: Settings, removed: ReadonlySet<string>): It
       lastUsed: bulk ? null : lastUsed,
       verdict: { level, reasons: [{ code: level, text: reason }] },
       facts: [
+        ...facts,
         { key: 'state', label: 'Status', value: { type: 'text', value: state } },
         { key: 'lastUsed', label: 'Last activity', value: { type: 'date', value: lastUsed } },
       ],
@@ -75,18 +78,56 @@ export function xcodeItems(settings: Settings, removed: ReadonlySet<string>): It
   for (const id of data?.children ?? []) {
     const node = fixtureNodes[id];
     const age = Math.floor((now - node.mtime * 1000) / day);
-    const safe = age >= settings.xcodeDerivedDays;
+    const release = node.name.startsWith('Acme-');
+    const tests = node.name.startsWith('StorageMonitor-');
+    const safe = !release && !tests && age >= settings.xcodeDerivedDays;
+    const workspace = release
+      ? 'Projects/Acme/.worktrees/release-ios/ios/Runner.xcworkspace'
+      : tests
+        ? '.codex/worktrees/update-tests/StorageMonitor/ios/Runner.xcworkspace'
+        : 'Projects/Playground/Playground.xcodeproj';
+    const facts: Fact[] = [
+      {
+        key: 'workspace',
+        label: 'Workspace',
+        value: { type: 'path', value: FIXTURE_ROOT + '/' + workspace },
+      },
+      {
+        key: 'workspaceStatus',
+        label: 'Workspace status',
+        value: { type: 'text', value: tests ? 'Not found' : 'Found' },
+      },
+    ];
+    if (release)
+      facts.push({ key: 'symbols', label: 'dSYMs to check', value: { type: 'count', value: 12 } });
+    if (tests)
+      facts.push({ key: 'testResults', label: 'Test results', value: { type: 'count', value: 3 } });
     add(
       'derivedData',
       node.path,
-      node.name.slice(0, node.name.lastIndexOf('-')),
+      release ? 'Runner · release-ios' : tests ? 'Runner · update-tests' : 'Playground',
       node.size,
       age,
       safe ? 'safe' : 'review',
-      'Build data',
-      safe
-        ? 'Rebuildable data. Folder unchanged for at least ' + settings.xcodeDerivedDays + ' days.'
-        : 'Recently modified. Close Xcode before cleaning.',
+      release ? 'Check dSYMs' : tests ? 'Check tests' : safe ? 'Rebuildable' : 'Recent build',
+      release
+        ? 'Keep these dSYMs until you have a matching copy for crash reports. Rebuilding may produce different symbols.'
+        : tests
+          ? 'Save any test results you need. A new build cannot recreate past test runs.'
+          : safe
+            ? 'Rebuildable data. Folder unchanged for at least ' +
+              settings.xcodeDerivedDays +
+              ' days. The next build may take longer.'
+            : 'Modified in the last ' +
+              settings.xcodeDerivedDays +
+              ' days or age unknown. You can delete this folder once the build finishes. Xcode will rebuild the cache as needed.',
+      release ? 'Acme/ios' : tests ? 'StorageMonitor/ios' : 'Projects/Playground',
+      facts,
+      release
+        ? 'Delete build data including dSYMs'
+        : tests
+          ? 'Delete build data including test results'
+          : 'Delete build data',
     );
   }
   add(

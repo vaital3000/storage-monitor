@@ -1,7 +1,7 @@
-import { SquareArrowOutUpRight } from 'lucide-react';
+import { FolderCode, SquareArrowOutUpRight } from 'lucide-react';
 import { describeFact } from '../lib/facts';
 import { openItemLink, type Item } from '../lib/ipc';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { Choice } from '../lib/selection';
 import { itemSize } from '../lib/items';
 import Button from './Button';
@@ -22,6 +22,40 @@ interface ItemDetailProps {
 const SECTION = 'flex flex-col gap-1';
 const HEADING = 'text-xs font-medium tracking-wide text-muted uppercase';
 
+function WrappedPath({ path }: { path: string }) {
+  return path.split('/').map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && (
+        <>
+          /<wbr />
+        </>
+      )}
+      {part}
+    </Fragment>
+  ));
+}
+
+function Workspace({ item }: { item: Item }) {
+  const path = item.facts.find((f) => f.key === 'workspace');
+  const status = item.facts.find((f) => f.key === 'workspaceStatus');
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-1.5">
+        <FolderCode className="size-4 text-muted" />
+        <h4 className={HEADING}>Workspace</h4>
+        {status && <span className="ml-auto text-xs text-muted">{describeFact(status.value)}</span>}
+      </div>
+      <p className="font-mono text-xs leading-relaxed wrap-anywhere select-text">
+        {path ? (
+          <WrappedPath path={describeFact(path.value)} />
+        ) : (
+          'No workspace path recorded by Xcode.'
+        )}
+      </p>
+    </div>
+  );
+}
+
 /**
  * Everything the module said about one item — where it is, why the verdict is what it is,
  * the facts it found — and what to do with it: the action, its options, and a button that
@@ -39,6 +73,31 @@ export default function ItemDetail({
 }: ItemDetailProps) {
   const [linkError, setLinkError] = useState<string | null>(null);
   const action = item.actions.find((spec) => spec.id === choice.action);
+  const project = item.module === 'xcode' && item.kind === 'derivedData';
+  const facts = project
+    ? item.facts.filter((f) => !['workspace', 'workspaceStatus', 'state'].includes(f.key))
+    : item.facts;
+  const location = item.path !== null && (
+    <p className="flex min-w-0 items-center gap-1">
+      <span
+        className={
+          project ? 'font-mono text-xs wrap-anywhere select-text' : 'truncate font-mono text-xs'
+        }
+        title={item.path}
+      >
+        {project ? <WrappedPath path={item.path} /> : item.path}
+      </span>
+      <button
+        type="button"
+        aria-label="Reveal in Finder"
+        title="Reveal in Finder"
+        onClick={() => item.path !== null && onReveal(item.path)}
+        className="shrink-0 rounded p-0.5 text-muted hover:text-neutral-700 focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:text-neutral-200"
+      >
+        <SquareArrowOutUpRight className="size-3.5" />
+      </button>
+    </p>
+  );
   const toggleOption = (id: string, on: boolean) => {
     const options = on ? [...choice.options, id] : choice.options.filter((option) => option !== id);
     onChoice({ ...choice, options });
@@ -50,48 +109,59 @@ export default function ItemDetail({
       className="flex flex-col gap-4 rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900"
     >
       <header className="flex flex-col gap-1">
-        <h3 className="text-base font-semibold break-words">{item.title}</h3>
-        <p className="text-sm text-muted">
-          {[moduleName, item.subtitle].filter((part) => part !== null && part !== '').join(' · ')}
-        </p>
-        <p className="text-sm tabular-nums">{itemSize(item)}</p>
-        {item.path !== null && (
-          <p className="flex min-w-0 items-center gap-1">
-            <span className="truncate font-mono text-xs" title={item.path}>
-              {item.path}
-            </span>
-            <button
-              type="button"
-              aria-label="Reveal in Finder"
-              title="Reveal in Finder"
-              onClick={() => item.path !== null && onReveal(item.path)}
-              className="shrink-0 rounded p-0.5 text-muted hover:text-neutral-700 focus-visible:outline-2 focus-visible:outline-blue-500 dark:hover:text-neutral-200"
-            >
-              <SquareArrowOutUpRight className="size-3.5" />
-            </button>
-          </p>
+        <h3 className="text-base font-semibold wrap-anywhere">{item.title}</h3>
+        {project ? (
+          <p className="text-sm text-muted">DerivedData · {itemSize(item)}</p>
+        ) : (
+          <>
+            <p className="text-sm text-muted">
+              {[moduleName, item.subtitle]
+                .filter((part) => part !== null && part !== '')
+                .join(' · ')}
+            </p>
+            <p className="text-sm tabular-nums">{itemSize(item)}</p>
+          </>
         )}
+        {!project && location}
       </header>
 
+      {project && <Workspace item={item} />}
       <div className={SECTION}>
-        <h4 className={HEADING}>Verdict</h4>
-        <div>
-          <VerdictBadge level={item.verdict.level} />
+        <div className={project ? 'flex items-center justify-between' : SECTION}>
+          <h4 className={HEADING}>{project ? 'Can I delete it?' : 'Verdict'}</h4>
+          <div>
+            <VerdictBadge level={item.verdict.level} />
+          </div>
         </div>
-        <ul data-testid="reasons" className="list-disc pl-4 text-sm">
+        <ul
+          data-testid="reasons"
+          className={project ? 'space-y-1.5 text-sm' : 'list-disc pl-4 text-sm'}
+        >
           {item.verdict.reasons.map((reason) => (
             <li key={reason.code}>{reason.text}</li>
           ))}
         </ul>
       </div>
 
-      {item.facts.length > 0 && (
+      {project && location && (
+        <div className={SECTION}>
+          <h4 className={HEADING}>Cleanup target</h4>
+          {location}
+          <p className="text-xs text-muted">
+            Only the DerivedData folder above is targeted. Close Xcode and Simulator first.
+          </p>
+        </div>
+      )}
+
+      {facts.length > 0 && (
         <div className={SECTION}>
           <h4 className={HEADING}>Facts</h4>
           <dl data-testid="facts" className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
-            {item.facts.map((fact) => (
+            {facts.map((fact) => (
               <div key={fact.key} className="contents">
-                <dt className="text-muted">{fact.label}</dt>
+                <dt className="text-muted">
+                  {project && fact.key === 'lastUsed' ? 'Modified' : fact.label}
+                </dt>
                 <dd className="min-w-0 truncate" title={describeFact(fact.value)}>
                   {fact.value.type === 'link' ? (
                     <button

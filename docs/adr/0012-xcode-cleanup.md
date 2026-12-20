@@ -10,11 +10,20 @@ Build folders can share hard-linked files across projects.
 ## Decision
 
 Limit folder discovery to known locations under `~/Library/Developer`. Read
-workspace names as labels only. Refuse redirected paths and exclude incomplete
+workspace paths for display and check their presence only under home or a
+saved root, stopping at symlinks. Use the discovered build folder as the
+only cleanup target. A missing workspace cannot authorize deletion.
+Refuse redirected paths and exclude incomplete
 scans and nested Git repositories from cleanup. Use scanner measurements
 and attribute each shared inode to the first folder in path order. Keep the
 original per-folder metadata in its revision so another project's share does
 not affect revalidation.
+
+During the same scan, identify test results, archives and dSYMs outside
+known debug simulator products. They may outlive their build. Keep these
+folders in Review regardless of age and name the affected artifacts in
+the confirmation. Include node kind and parent in the revision so a
+changed artifact layout requires another review.
 
 Plan folder deletion as `Step::Delete`. Recheck the directory identity,
 scan metadata and device support version ordering immediately before
